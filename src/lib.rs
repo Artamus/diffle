@@ -1,6 +1,7 @@
 use std::range::Range;
 
 mod diff;
+mod word_diff;
 
 #[derive(PartialEq, Debug)]
 pub struct FileDiff {
@@ -16,8 +17,14 @@ pub struct Edit {
 
 #[derive(PartialEq, Debug)]
 pub enum Token {
-    Unchanged { before: Range<u32>, after: Range<u32> },
-    Novel { before: Range<u32>, after: Range<u32> },
+    Unchanged {
+        before: Range<u32>,
+        after: Range<u32>,
+    },
+    Novel {
+        before: Range<u32>,
+        after: Range<u32>,
+    },
 }
 
 pub fn diff_file(before: &str, after: &str) -> FileDiff {
