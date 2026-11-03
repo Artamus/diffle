@@ -236,9 +236,12 @@ fn word_changes_in_separate_edits_use_their_own_file_offsets() {
 }
 
 #[test]
-fn unchanged_tokens_contain_identical_text_on_both_sides() {
+fn unchanged_spans_after_different_length_words_use_correct_byte_offsets() {
     assert_eq!(
-        diff_file("send(café, old);\n", "send(thé, new);\n"),
+        diff_file(
+            "send(café, destination, old);\n",
+            "send(thé, destination, new);\n",
+        ),
         FileDiff {
             edits: vec![Edit {
                 before: Range::from(0..1),
@@ -253,18 +256,89 @@ fn unchanged_tokens_contain_identical_text_on_both_sides() {
                         after: Range::from(5..9),   // thé
                     },
                     Token::Unchanged {
-                        before: Range::from(10..12), // comma and space
-                        after: Range::from(9..11),
+                        before: Range::from(10..25), // , destination,
+                        after: Range::from(9..24),
                     },
                     Token::Novel {
-                        before: Range::from(12..15), // old
-                        after: Range::from(11..14),  // new
+                        before: Range::from(25..28), // old
+                        after: Range::from(24..27),  // new
                     },
                     Token::Unchanged {
-                        before: Range::from(15..18), // ); and newline
-                        after: Range::from(14..17),
+                        before: Range::from(28..31), // ); and newline
+                        after: Range::from(27..30),
                     },
                 ],
+            }],
+        },
+    );
+}
+
+#[test]
+fn short_matches_between_changes_are_merged() {
+    assert_eq!(
+        diff_file("send(old,next);", "send(new,last);"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(0..1),
+                after: Range::from(0..1),
+                tokens: vec![
+                    Token::Unchanged {
+                        before: Range::from(0..5), // send(
+                        after: Range::from(0..5),
+                    },
+                    Token::Novel {
+                        before: Range::from(5..13), // old,next
+                        after: Range::from(5..13),  // new,last
+                    },
+                    Token::Unchanged {
+                        before: Range::from(13..15), // );
+                        after: Range::from(13..15),
+                    },
+                ],
+            }],
+        },
+    );
+}
+
+#[test]
+fn matches_longer_than_one_neighbor_are_preserved() {
+    assert_eq!(
+        diff_file("a, long", "b, replacement"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(0..1),
+                after: Range::from(0..1),
+                tokens: vec![
+                    Token::Novel {
+                        before: Range::from(0..1), // a
+                        after: Range::from(0..1),  // b
+                    },
+                    Token::Unchanged {
+                        before: Range::from(1..3), // comma and space
+                        after: Range::from(1..3),
+                    },
+                    Token::Novel {
+                        before: Range::from(3..7), // long
+                        after: Range::from(3..14), // replacement
+                    },
+                ],
+            }],
+        },
+    );
+}
+
+#[test]
+fn merging_rechecks_earlier_matches_after_a_neighbor_grows() {
+    assert_eq!(
+        diff_file("a...b,c", "x...y,z"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(0..1),
+                after: Range::from(0..1),
+                tokens: vec![Token::Novel {
+                    before: Range::from(0..7),
+                    after: Range::from(0..7),
+                }],
             }],
         },
     );

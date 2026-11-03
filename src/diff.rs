@@ -1,6 +1,6 @@
 use imara_diff::{Diff, InternedInput, sources::lines};
 
-use crate::{Edit, FileDiff, word_diff::refine_edit};
+use crate::{Edit, FileDiff, cleanup_chaff, word_diff::refine_edit};
 
 pub(super) fn diff_file(before: &str, after: &str) -> FileDiff {
     let input = InternedInput::new(before, after);
@@ -31,10 +31,16 @@ pub(super) fn diff_file(before: &str, after: &str) -> FileDiff {
                 after_bytes.start,
             );
 
+            // Refinements:
+            // - diff-match-patch chaff cleanup;
+            // - TODO "overlap extraction" from diff-match-patch;
+            // - TODO jj's "word-anchored refinement".
+            let cleaned_tokens = cleanup_chaff::cleanup_chaff(tokens);
+
             Edit {
                 before: hunk.before.into(),
                 after: hunk.after.into(),
-                tokens,
+                tokens: cleaned_tokens,
             }
         })
         .collect();

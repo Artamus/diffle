@@ -1,5 +1,6 @@
 use std::range::Range;
 
+mod cleanup_chaff;
 mod diff;
 mod word_diff;
 
@@ -15,7 +16,7 @@ pub struct Edit {
     pub tokens: Vec<Token>,
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum Token {
     Unchanged {
         before: Range<u32>,
