@@ -446,6 +446,31 @@ mod whitespace {
             assert_eq!(diff.edits[0].before, Range::from(0..1));
             assert_eq!(diff.edits[0].after, Range::from(0..1));
         }
+
+        #[test]
+        fn inserting_a_test_keeps_its_annotation_with_its_function() {
+            let before = concat!(
+                "#[test]\nfn accepts_valid_input() {\n    accept(42);\n}\n\n",
+                "#[test]\nfn rejects_invalid_input() {\n    reject(-1);\n}\n",
+            );
+            let after = concat!(
+                "#[test]\nfn accepts_valid_input() {\n    accept(42);\n}\n\n",
+                "#[test]\nfn handles_empty_input() {\n    check_empty();\n}\n\n",
+                "#[test]\nfn rejects_invalid_input() {\n    reject(-1);\n}\n",
+            );
+
+            let diff = diff_file(
+                before,
+                after,
+                Options {
+                    whitespace: Whitespace::Exact,
+                },
+            );
+
+            assert_eq!(diff.edits.len(), 1);
+            assert_eq!(diff.edits[0].before, Range::from(5..5));
+            assert_eq!(diff.edits[0].after, Range::from(5..10));
+        }
     }
 
     mod ignore_layout {
@@ -643,6 +668,31 @@ mod whitespace {
             assert_eq!(diff.edits.len(), 1);
             assert_eq!(diff.edits[0].before, Range::from(0..1));
             assert_eq!(diff.edits[0].after, Range::from(0..1));
+        }
+
+        #[test]
+        fn inserting_a_test_keeps_its_annotation_with_its_function() {
+            let before = concat!(
+                "#[test]\nfn accepts_valid_input() {\n    accept(42);\n}\n\n",
+                "#[test]\nfn rejects_invalid_input() {\n    reject(-1);\n}\n",
+            );
+            let after = concat!(
+                "#[test]\nfn accepts_valid_input() {\n    accept(42);\n}\n\n",
+                "#[test]\nfn handles_empty_input() {\n    check_empty();\n}\n\n",
+                "#[test]\nfn rejects_invalid_input() {\n    reject(-1);\n}\n",
+            );
+
+            let diff = diff_file(
+                before,
+                after,
+                Options {
+                    whitespace: Whitespace::IgnoreLayout,
+                },
+            );
+
+            assert_eq!(diff.edits.len(), 1);
+            assert_eq!(diff.edits[0].before, Range::from(5..5));
+            assert_eq!(diff.edits[0].after, Range::from(5..10));
         }
     }
 }
