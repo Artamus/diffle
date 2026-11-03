@@ -11,6 +11,13 @@ pub struct FileDiff {
 pub struct Edit {
     pub before: Range<u32>,
     pub after: Range<u32>,
+    pub tokens: Vec<Token>,
+}
+
+#[derive(PartialEq, Debug)]
+pub enum Token {
+    Unchanged { before: Range<u32>, after: Range<u32> },
+    Novel { before: Range<u32>, after: Range<u32> },
 }
 
 pub fn diff_file(before: &str, after: &str) -> FileDiff {

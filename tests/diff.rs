@@ -1,43 +1,271 @@
 use std::range::Range;
 
-use diffle::{Edit, FileDiff, diff_file};
+use diffle::{Edit, FileDiff, Token, diff_file};
 
 #[test]
-fn it_works() {
-    let before = r#"fn foo() -> Bar {
-            let mut foo = 2;
-            foo *= 50;
-            println!("hello world")
-        }
-        "#;
-
-    let after = r#"// lorem ipsum
-        fn foo() -> Bar {
-            let mut foo = 2;
-            foo *= 50;
-            println!("hello world");
-            println!("{foo}");
-        }
-        // foo
-        "#;
-
+fn words_include_letters_digits_and_underscores() {
     assert_eq!(
-        diff_file(before, after),
+        diff_file("retry_count2", "retry_count3"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(0..1),
+                after: Range::from(0..1),
+                tokens: vec![Token::Novel {
+                    before: Range::from(0..12),
+                    after: Range::from(0..12),
+                }],
+            }],
+        },
+    );
+}
+
+#[test]
+fn changing_a_word_and_removing_a_space_preserves_surrounding_punctuation() {
+    assert_eq!(
+        diff_file("send(old,  next)", "send(new, next)"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(0..1),
+                after: Range::from(0..1),
+                tokens: vec![
+                    Token::Unchanged {
+                        before: Range::from(0..5),
+                        after: Range::from(0..5),
+                    },
+                    Token::Novel {
+                        before: Range::from(5..8),
+                        after: Range::from(5..8)
+                    },
+                    Token::Unchanged {
+                        before: Range::from(8..10),
+                        after: Range::from(8..10)
+                    },
+                    Token::Novel {
+                        before: Range::from(10..11),
+                        after: Range::from(10..10)
+                    },
+                    Token::Unchanged {
+                        before: Range::from(11..16),
+                        after: Range::from(10..15)
+                    }
+                ]
+            }]
+        },
+    );
+}
+
+#[test]
+fn tokenizing_unicode_preserves_text_and_utf8_boundaries() {
+    assert_eq!(
+        diff_file("send(café, 你好)", "send(thé, 你好)"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(0..1),
+                after: Range::from(0..1),
+                tokens: vec![
+                    Token::Unchanged {
+                        before: Range::from(0..5),
+                        after: Range::from(0..5)
+                    },
+                    Token::Novel {
+                        before: Range::from(5..10),
+                        after: Range::from(5..9)
+                    },
+                    Token::Unchanged {
+                        before: Range::from(10..19),
+                        after: Range::from(9..18)
+                    },
+                ],
+            }],
+        },
+    );
+}
+
+#[test]
+fn word_changes_use_byte_offsets_in_the_original_inputs() {
+    assert_eq!(
+        diff_file("// café\nsend(old)\n", "// café\nsend(new)\n"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(1..2),
+                after: Range::from(1..2),
+                tokens: vec![
+                    Token::Unchanged {
+                        before: Range::from(9..14),
+                        after: Range::from(9..14)
+                    },
+                    Token::Novel {
+                        before: Range::from(14..17),
+                        after: Range::from(14..17)
+                    },
+                    Token::Unchanged {
+                        before: Range::from(17..19),
+                        after: Range::from(17..19)
+                    },
+                ],
+            }],
+        },
+    );
+}
+
+#[test]
+fn unchanged_text_before_and_after_a_changed_word_is_preserved() {
+    assert_eq!(
+        diff_file("call(old);\n", "call(new);\n"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(0..1),
+                after: Range::from(0..1),
+                tokens: vec![
+                    Token::Unchanged {
+                        before: Range::from(0..5),
+                        after: Range::from(0..5)
+                    },
+                    Token::Novel {
+                        before: Range::from(5..8),
+                        after: Range::from(5..8)
+                    },
+                    Token::Unchanged {
+                        before: Range::from(8..11),
+                        after: Range::from(8..11)
+                    },
+                ],
+            }],
+        },
+    );
+}
+
+#[test]
+fn inserted_lines_have_empty_before_ranges() {
+    assert_eq!(
+        diff_file("head\ntail\n", "head\nbody\ntail\n"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(1..1),
+                after: Range::from(1..2),
+                tokens: vec![Token::Novel {
+                    before: Range::from(5..5),
+                    after: Range::from(5..10),
+                }],
+            }],
+        },
+    );
+}
+
+#[test]
+fn deleted_lines_have_empty_after_ranges() {
+    assert_eq!(
+        diff_file("head\nbody\ntail\n", "head\ntail\n"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(1..2),
+                after: Range::from(1..1),
+                tokens: vec![Token::Novel {
+                    before: Range::from(5..10),
+                    after: Range::from(5..5),
+                }],
+            }],
+        },
+    );
+}
+
+#[test]
+fn words_can_match_across_line_breaks() {
+    assert_eq!(
+        diff_file("alpha beta\n", "alpha\nbeta\n"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(0..1),
+                after: Range::from(0..2),
+                tokens: vec![
+                    Token::Unchanged {
+                        before: Range::from(0..5),
+                        after: Range::from(0..5)
+                    },
+                    Token::Novel {
+                        before: Range::from(5..6),
+                        after: Range::from(5..6)
+                    },
+                    Token::Unchanged {
+                        before: Range::from(6..11),
+                        after: Range::from(6..11)
+                    },
+                ],
+            }],
+        },
+    );
+}
+
+#[test]
+fn word_changes_in_separate_edits_use_their_own_file_offsets() {
+    assert_eq!(
+        diff_file("head\nold\nmiddle\nend\n", "head\nnew text\nmiddle\nlast\n"),
         FileDiff {
             edits: vec![
                 Edit {
-                    before: Range::from(0..1),
-                    after: Range::from(0..2),
+                    before: Range::from(1..2),
+                    after: Range::from(1..2),
+                    tokens: vec![
+                        Token::Novel {
+                            before: Range::from(5..8), // old
+                            after: Range::from(5..13), // new text
+                        },
+                        Token::Unchanged {
+                            before: Range::from(8..9), // newline
+                            after: Range::from(13..14),
+                        },
+                    ],
                 },
                 Edit {
                     before: Range::from(3..4),
-                    after: Range::from(4..6)
+                    after: Range::from(3..4),
+                    tokens: vec![
+                        Token::Novel {
+                            before: Range::from(16..19), // end
+                            after: Range::from(21..25),  // last
+                        },
+                        Token::Unchanged {
+                            before: Range::from(19..20), // newline
+                            after: Range::from(25..26),
+                        },
+                    ],
                 },
-                Edit {
-                    before: Range::from(5..5),
-                    after: Range::from(7..8),
-                }
-            ]
-        }
+            ],
+        },
+    );
+}
+
+#[test]
+fn unchanged_tokens_contain_identical_text_on_both_sides() {
+    assert_eq!(
+        diff_file("send(café, old);\n", "send(thé, new);\n"),
+        FileDiff {
+            edits: vec![Edit {
+                before: Range::from(0..1),
+                after: Range::from(0..1),
+                tokens: vec![
+                    Token::Unchanged {
+                        before: Range::from(0..5), // send(
+                        after: Range::from(0..5),
+                    },
+                    Token::Novel {
+                        before: Range::from(5..10), // café
+                        after: Range::from(5..9),   // thé
+                    },
+                    Token::Unchanged {
+                        before: Range::from(10..12), // comma and space
+                        after: Range::from(9..11),
+                    },
+                    Token::Novel {
+                        before: Range::from(12..15), // old
+                        after: Range::from(11..14),  // new
+                    },
+                    Token::Unchanged {
+                        before: Range::from(15..18), // ); and newline
+                        after: Range::from(14..17),
+                    },
+                ],
+            }],
+        },
     );
 }
