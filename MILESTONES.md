@@ -1,6 +1,5 @@
 # Development milestones
 
-1. Word refinement.
-2. Move detection.
-3. Reanchoring "annotations" (e.g. comment threads) on line diffs.
-4. Reanchoring across moves.
+1. Move detection.
+1. Reanchoring "annotations" (e.g. comment threads) on line diffs.
+1. Reanchoring across moves.

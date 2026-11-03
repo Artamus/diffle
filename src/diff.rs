@@ -1,12 +1,28 @@
-use imara_diff::{Diff, InternedInput, sources::lines};
+use imara_diff::{
+    Diff, InternedInput, TokenSource,
+    sources::{Lines, lines},
+};
 
-use crate::{Edit, FileDiff, cleanup_chaff, word_diff::refine_edit};
+use crate::{Edit, FileDiff, Options, Whitespace, cleanup_chaff, word_diff::refine_edit};
 
-pub(super) fn diff_file(before: &str, after: &str) -> FileDiff {
-    let input = InternedInput::new(before, after);
+pub(super) fn diff_file(before: &str, after: &str, options: Options) -> FileDiff {
+    let diff = match options.whitespace {
+        Whitespace::Exact => {
+            let input = InternedInput::new(before, after);
+            let mut diff = Diff::compute(imara_diff::Algorithm::Histogram, &input);
+            diff.postprocess_lines(&input);
 
-    let mut diff = Diff::compute(imara_diff::Algorithm::Histogram, &input);
-    diff.postprocess_lines(&input);
+            diff
+        }
+        Whitespace::IgnoreLayout => {
+            let input = InternedInput::new(IgnoreLayoutLines(before), IgnoreLayoutLines(after));
+            let mut diff = Diff::compute(imara_diff::Algorithm::Histogram, &input);
+            // The heuristic doesn't work with trimmed indentation.
+            diff.postprocess_no_heuristic(&input);
+
+            diff
+        }
+    };
 
     // Get line starts from text the same way that imara does (for consistency)
     // Take the edits we computed and extract their contents.
@@ -46,8 +62,8 @@ pub(super) fn diff_file(before: &str, after: &str) -> FileDiff {
         .collect();
 
     FileDiff {
-        before_lines: input.before.len() as u32,
-        after_lines: input.after.len() as u32,
+        before_lines: (before_starts.len() - 1) as u32,
+        after_lines: (after_starts.len() - 1) as u32,
         edits,
     }
 }
@@ -59,4 +75,43 @@ fn line_starts(text: &str) -> Vec<usize> {
         starts.push(starts.last().unwrap() + line.len());
     }
     starts
+}
+
+struct IgnoreLayoutLines<'a>(&'a str);
+
+impl<'a> TokenSource for IgnoreLayoutLines<'a> {
+    type Token = String;
+
+    type Tokenizer = std::iter::Map<Lines<'a>, fn(&'a str) -> String>;
+
+    fn tokenize(&self) -> Self::Tokenizer {
+        lines(self.0).map(trim_line)
+    }
+
+    fn estimate_tokens(&self) -> u32 {
+        lines(self.0).estimate_tokens()
+    }
+}
+
+fn trim_line(line: &str) -> String {
+    let (content, terminator) = match line.strip_suffix('\n') {
+        Some(rest) => match rest.strip_suffix('\r') {
+            Some(rest) => (rest, "\r\n"),
+            None => (rest, "\n"),
+        },
+        None => (line, ""),
+    };
+
+    let mut trimmed_line = String::with_capacity(line.len());
+    let whitespaceless_content = content.split_ascii_whitespace();
+
+    for line_part in whitespaceless_content {
+        if !trimmed_line.is_empty() {
+            trimmed_line.push(' ');
+        }
+        trimmed_line.push_str(line_part);
+    }
+    trimmed_line.push_str(terminator);
+
+    trimmed_line
 }

@@ -5,8 +5,8 @@ mod diff;
 mod hunks;
 mod word_diff;
 
-pub fn diff_file(before: &str, after: &str) -> FileDiff {
-    diff::diff_file(before, after)
+pub fn diff_file(before: &str, after: &str, options: Options) -> FileDiff {
+    diff::diff_file(before, after, options)
 }
 
 #[derive(PartialEq, Debug)]
@@ -46,4 +46,18 @@ pub struct Hunk {
     pub before: Range<u32>, // lines with context
     pub after: Range<u32>,
     pub edits: Range<usize>, // indices into FileDiff's edits
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    /// Which whitespace differences are taken into account when comparing lines and words.
+    pub whitespace: Whitespace,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Whitespace {
+    /// Every byte counts.
+    #[default]
+    Exact,
+    /// Ignores indentation, trailing whitespace and the "width" of whitespace runs (ASCII only).
+    IgnoreLayout,
 }
