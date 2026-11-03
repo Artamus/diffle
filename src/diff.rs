@@ -45,7 +45,11 @@ pub(super) fn diff_file(before: &str, after: &str) -> FileDiff {
         })
         .collect();
 
-    FileDiff { edits }
+    FileDiff {
+        before_lines: input.before.len() as u32,
+        after_lines: input.after.len() as u32,
+        edits,
+    }
 }
 
 // Compute the indices for line starts, useful for being able to get the byte indices for changed lines.

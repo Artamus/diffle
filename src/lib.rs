@@ -2,11 +2,24 @@ use std::range::Range;
 
 mod cleanup_chaff;
 mod diff;
+mod hunks;
 mod word_diff;
+
+pub fn diff_file(before: &str, after: &str) -> FileDiff {
+    diff::diff_file(before, after)
+}
 
 #[derive(PartialEq, Debug)]
 pub struct FileDiff {
+    pub before_lines: u32,
+    pub after_lines: u32,
     pub edits: Vec<Edit>,
+}
+
+impl FileDiff {
+    pub fn hunks(&self, context: u32) -> Vec<Hunk> {
+        hunks::hunks(self, context)
+    }
 }
 
 #[derive(PartialEq, Debug)]
@@ -28,6 +41,9 @@ pub enum Token {
     },
 }
 
-pub fn diff_file(before: &str, after: &str) -> FileDiff {
-    diff::diff_file(before, after)
+#[derive(PartialEq, Debug, Clone)]
+pub struct Hunk {
+    pub before: Range<u32>, // lines with context
+    pub after: Range<u32>,
+    pub edits: Range<usize>, // indices into FileDiff's edits
 }

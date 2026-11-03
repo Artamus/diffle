@@ -7,6 +7,8 @@ fn words_include_letters_digits_and_underscores() {
     assert_eq!(
         diff_file("retry_count2", "retry_count3"),
         FileDiff {
+            before_lines: 1,
+            after_lines: 1,
             edits: vec![Edit {
                 before: Range::from(0..1),
                 after: Range::from(0..1),
@@ -24,6 +26,8 @@ fn changing_a_word_and_removing_a_space_preserves_surrounding_punctuation() {
     assert_eq!(
         diff_file("send(old,  next)", "send(new, next)"),
         FileDiff {
+            before_lines: 1,
+            after_lines: 1,
             edits: vec![Edit {
                 before: Range::from(0..1),
                 after: Range::from(0..1),
@@ -59,6 +63,8 @@ fn tokenizing_unicode_preserves_text_and_utf8_boundaries() {
     assert_eq!(
         diff_file("send(café, 你好)", "send(thé, 你好)"),
         FileDiff {
+            before_lines: 1,
+            after_lines: 1,
             edits: vec![Edit {
                 before: Range::from(0..1),
                 after: Range::from(0..1),
@@ -86,6 +92,8 @@ fn word_changes_use_byte_offsets_in_the_original_inputs() {
     assert_eq!(
         diff_file("// café\nsend(old)\n", "// café\nsend(new)\n"),
         FileDiff {
+            before_lines: 2,
+            after_lines: 2,
             edits: vec![Edit {
                 before: Range::from(1..2),
                 after: Range::from(1..2),
@@ -113,6 +121,8 @@ fn unchanged_text_before_and_after_a_changed_word_is_preserved() {
     assert_eq!(
         diff_file("call(old);\n", "call(new);\n"),
         FileDiff {
+            before_lines: 1,
+            after_lines: 1,
             edits: vec![Edit {
                 before: Range::from(0..1),
                 after: Range::from(0..1),
@@ -140,6 +150,8 @@ fn inserted_lines_have_empty_before_ranges() {
     assert_eq!(
         diff_file("head\ntail\n", "head\nbody\ntail\n"),
         FileDiff {
+            before_lines: 2,
+            after_lines: 3,
             edits: vec![Edit {
                 before: Range::from(1..1),
                 after: Range::from(1..2),
@@ -157,6 +169,8 @@ fn deleted_lines_have_empty_after_ranges() {
     assert_eq!(
         diff_file("head\nbody\ntail\n", "head\ntail\n"),
         FileDiff {
+            before_lines: 3,
+            after_lines: 2,
             edits: vec![Edit {
                 before: Range::from(1..2),
                 after: Range::from(1..1),
@@ -174,6 +188,8 @@ fn words_can_match_across_line_breaks() {
     assert_eq!(
         diff_file("alpha beta\n", "alpha\nbeta\n"),
         FileDiff {
+            before_lines: 1,
+            after_lines: 2,
             edits: vec![Edit {
                 before: Range::from(0..1),
                 after: Range::from(0..2),
@@ -201,6 +217,8 @@ fn word_changes_in_separate_edits_use_their_own_file_offsets() {
     assert_eq!(
         diff_file("head\nold\nmiddle\nend\n", "head\nnew text\nmiddle\nlast\n"),
         FileDiff {
+            before_lines: 4,
+            after_lines: 4,
             edits: vec![
                 Edit {
                     before: Range::from(1..2),
@@ -243,6 +261,8 @@ fn unchanged_spans_after_different_length_words_use_correct_byte_offsets() {
             "send(thé, destination, new);\n",
         ),
         FileDiff {
+            before_lines: 1,
+            after_lines: 1,
             edits: vec![Edit {
                 before: Range::from(0..1),
                 after: Range::from(0..1),
@@ -278,6 +298,8 @@ fn short_matches_between_changes_are_merged() {
     assert_eq!(
         diff_file("send(old,next);", "send(new,last);"),
         FileDiff {
+            before_lines: 1,
+            after_lines: 1,
             edits: vec![Edit {
                 before: Range::from(0..1),
                 after: Range::from(0..1),
@@ -305,6 +327,8 @@ fn matches_longer_than_one_neighbor_are_preserved() {
     assert_eq!(
         diff_file("a, long", "b, replacement"),
         FileDiff {
+            before_lines: 1,
+            after_lines: 1,
             edits: vec![Edit {
                 before: Range::from(0..1),
                 after: Range::from(0..1),
@@ -330,16 +354,51 @@ fn matches_longer_than_one_neighbor_are_preserved() {
 #[test]
 fn merging_rechecks_earlier_matches_after_a_neighbor_grows() {
     assert_eq!(
-        diff_file("a...b,c", "x...y,z"),
+        diff_file("aaaa...b,c", "xxxx...y,z"),
         FileDiff {
+            before_lines: 1,
+            after_lines: 1,
             edits: vec![Edit {
                 before: Range::from(0..1),
                 after: Range::from(0..1),
                 tokens: vec![Token::Novel {
-                    before: Range::from(0..7),
-                    after: Range::from(0..7),
+                    before: Range::from(0..10),
+                    after: Range::from(0..10),
                 }],
             }],
         },
     );
+}
+
+#[test]
+fn edits_with_overlapping_context_are_grouped_into_one_hunk() {
+    let diff = diff_file(
+        "head\nold\nmiddle\nbridge\nspacer\nend\ntail\n",
+        "head\nnew\nextra\nmiddle\nbridge\nspacer\nlast\ntail\n",
+    );
+
+    let hunks = diff.hunks(2);
+
+    assert_eq!(hunks.len(), 1);
+    assert_eq!(hunks[0].before, Range::from(0..7));
+    assert_eq!(hunks[0].after, Range::from(0..8));
+    assert_eq!(hunks[0].edits, Range::from(0..2));
+}
+
+#[test]
+fn edits_with_separated_context_produce_two_hunks() {
+    let diff = diff_file(
+        "head\nold\nmiddle\nbridge\nspacer\nend\ntail\n",
+        "head\nnew\nextra\nmiddle\nbridge\nspacer\nlast\ntail\n",
+    );
+
+    let hunks = diff.hunks(1);
+
+    assert_eq!(hunks.len(), 2);
+    assert_eq!(hunks[0].before, Range::from(0..3));
+    assert_eq!(hunks[0].after, Range::from(0..4));
+    assert_eq!(hunks[0].edits, Range::from(0..1));
+    assert_eq!(hunks[1].before, Range::from(4..7));
+    assert_eq!(hunks[1].after, Range::from(5..8));
+    assert_eq!(hunks[1].edits, Range::from(1..2));
 }

@@ -41,6 +41,8 @@ pub fn cleanup_chaff(tokens: Vec<Token>) -> Vec<Token> {
                 };
                 output.truncate(output.len() - 3);
                 output.push(merged_novel);
+            } else {
+                break;
             }
         }
     }
