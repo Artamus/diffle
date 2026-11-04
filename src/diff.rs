@@ -3,7 +3,10 @@ use imara_diff::{
     sources::{Lines, lines},
 };
 
-use crate::{Edit, FileDiff, Options, Whitespace, cleanup_chaff, word_diff::refine_edit};
+use crate::{
+    ByteRange, Edit, FileDiff, LineRange, Options, Whitespace, cleanup_chaff,
+    word_diff::refine_edit,
+};
 
 pub(super) fn diff_file(before: &str, after: &str, options: Options) -> FileDiff {
     let diff = match options.whitespace {
@@ -34,20 +37,12 @@ pub(super) fn diff_file(before: &str, after: &str, options: Options) -> FileDiff
     let edits: Vec<Edit> = diff
         .hunks()
         .map(|hunk| {
-            let before_bytes =
-                before_starts[hunk.before.start as usize]..before_starts[hunk.before.end as usize];
-            let before_slice = &before[before_bytes.clone()];
+            let before_lines = LineRange::from(hunk.before);
+            let after_lines = LineRange::from(hunk.after);
+            let before_bytes = byte_range(&before_starts, before_lines);
+            let after_bytes = byte_range(&after_starts, after_lines);
 
-            let after_bytes =
-                after_starts[hunk.after.start as usize]..after_starts[hunk.after.end as usize];
-            let after_slice = &after[after_bytes.clone()];
-
-            let tokens = refine_edit(
-                before_slice,
-                after_slice,
-                before_bytes.start,
-                after_bytes.start,
-            );
+            let tokens = refine_edit(before, after, before_bytes, after_bytes);
 
             // Refinements:
             // - diff-match-patch chaff cleanup;
@@ -56,8 +51,8 @@ pub(super) fn diff_file(before: &str, after: &str, options: Options) -> FileDiff
             let cleaned_tokens = cleanup_chaff::cleanup_chaff(tokens);
 
             Edit {
-                before: hunk.before.into(),
-                after: hunk.after.into(),
+                before: before_lines,
+                after: after_lines,
                 tokens: cleaned_tokens,
             }
         })
@@ -71,12 +66,18 @@ pub(super) fn diff_file(before: &str, after: &str, options: Options) -> FileDiff
 }
 
 // Compute the indices for line starts, useful for being able to get the byte indices for changed lines.
-fn line_starts(text: &str) -> Vec<usize> {
+fn line_starts(text: &str) -> Vec<u32> {
     let mut starts = vec![0];
     for line in lines(text) {
-        starts.push(starts.last().unwrap() + line.len());
+        starts.push(starts.last().unwrap() + line.len() as u32);
     }
     starts
+}
+
+fn byte_range(line_starts: &[u32], lines: LineRange) -> ByteRange {
+    let start = line_starts[lines.start as usize];
+    let end = line_starts[lines.end as usize];
+    ByteRange { start, end }
 }
 
 struct IgnoreLayoutLines<'a>(&'a str);

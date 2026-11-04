@@ -1,6 +1,6 @@
-use std::{cmp::min, range::Range};
+use std::cmp::min;
 
-use crate::{FileDiff, Hunk};
+use crate::{FileDiff, Hunk, LineRange};
 
 pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
     let Some(first) = file_diff.edits.first() else {
@@ -32,7 +32,7 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
                 edit.before.end.saturating_add(context),
                 file_diff.before_lines,
             );
-            let before = Range {
+            let before = LineRange {
                 start: open_hunk.before.start,
                 end: clamped_before_end,
             };
@@ -40,7 +40,7 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
                 edit.after.end.saturating_add(context),
                 file_diff.after_lines,
             );
-            let after = Range {
+            let after = LineRange {
                 start: open_hunk.after.start,
                 end: clamped_after_end,
             };
@@ -58,7 +58,7 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
                 edit.before.end.saturating_add(context),
                 file_diff.before_lines,
             );
-            let before = Range {
+            let before = LineRange {
                 start: edit.before.start.saturating_sub(context),
                 end: clamped_before_end,
             };
@@ -66,7 +66,7 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
                 edit.after.end.saturating_add(context),
                 file_diff.after_lines,
             );
-            let after = Range {
+            let after = LineRange {
                 start: edit.after.start.saturating_sub(context),
                 end: clamped_after_end,
             };

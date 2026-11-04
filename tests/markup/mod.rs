@@ -49,20 +49,17 @@ fn render_edit(before: &str, after: &str, edit: &Edit) -> String {
 }
 
 fn render_token(before: &str, after: &str, token: &Token) -> String {
-    match token {
+    match *token {
         Token::Unchanged {
             before: u_before,
             after: u_after,
         } => {
-            let text_before: &str = before
-                .get(u_before.start as usize..u_before.end as usize)
-                .unwrap();
-            let text_after: &str = after
-                .get(u_after.start as usize..u_after.end as usize)
-                .unwrap();
-            if text_before != text_after {
-                panic!("before and after slices must be the same for unchanged token ranges")
-            }
+            let text_before = &before[u_before];
+            let text_after = &after[u_after];
+            assert_eq!(
+                text_before, text_after,
+                "unchanged token {u_before:?}/{u_after:?}"
+            );
 
             text_before.to_owned()
         }
@@ -73,18 +70,14 @@ fn render_token(before: &str, after: &str, token: &Token) -> String {
             let removed_text = if n_before.is_empty() {
                 "".to_owned()
             } else {
-                let removed = before
-                    .get(n_before.start as usize..n_before.end as usize)
-                    .unwrap();
+                let removed = &before[n_before];
                 format!("[-{}-]", removed)
             };
 
             let added_text = if n_after.is_empty() {
                 "".to_owned()
             } else {
-                let added = after
-                    .get(n_after.start as usize..n_after.end as usize)
-                    .unwrap();
+                let added = &after[n_after];
                 format!("{{+{}+}}", added)
             };
 

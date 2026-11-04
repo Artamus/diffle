@@ -1,4 +1,4 @@
-use std::{cmp::max, range::Range};
+use std::cmp::max;
 
 use crate::Token;
 
@@ -29,10 +29,9 @@ pub fn cleanup_chaff(tokens: Vec<Token>) -> Vec<Token> {
             },
         ] = output.as_slice()
         {
-            let a_len = max(len(*a_before), len(*a_after));
-            let b_len = max(len(*b_before), len(*b_after));
-            let u_len = len(*u);
-            let is_chaff = u_len <= a_len && u_len <= b_len;
+            let a_len = max(a_before.len(), a_after.len());
+            let b_len = max(b_before.len(), b_after.len());
+            let is_chaff = u.len() <= a_len && u.len() <= b_len;
 
             if is_chaff {
                 let merged_novel = Token::Novel {
@@ -48,8 +47,4 @@ pub fn cleanup_chaff(tokens: Vec<Token>) -> Vec<Token> {
     }
 
     output
-}
-
-fn len(range: Range<u32>) -> u32 {
-    range.end - range.start
 }

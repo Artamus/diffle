@@ -1,22 +1,23 @@
-use std::range::Range;
-
 use imara_diff::{Algorithm, Diff, InternedInput, Interner, TokenSource};
 
-use crate::Token;
+use crate::{ByteRange, Token};
 
 pub fn refine_edit(
-    edit_before: &str,
-    edit_after: &str,
-    before_start: usize,
-    after_start: usize,
+    before: &str,
+    after: &str,
+    before_bytes: ByteRange,
+    after_bytes: ByteRange,
 ) -> Vec<Token> {
+    let edit_before = &before[before_bytes];
+    let edit_after = &after[after_bytes];
+
     let words = InternedInput::new(Words(edit_before), Words(edit_after));
     let mut word_diff = Diff::compute(Algorithm::Histogram, &words);
     // Custom heuristics might be useful for something down the line.
     word_diff.postprocess_no_heuristic(&words);
 
-    let before_word_starts = token_starts(&words.before, &words.interner, before_start);
-    let after_word_starts = token_starts(&words.after, &words.interner, after_start);
+    let before_word_starts = token_starts(&words.before, &words.interner, before_bytes.start);
+    let after_word_starts = token_starts(&words.after, &words.interner, after_bytes.start);
 
     let mut tokens = Vec::new();
     let (mut bef, mut aft) = (0, 0);
@@ -50,14 +51,10 @@ pub fn refine_edit(
     tokens
 }
 
-fn token_starts(
-    tokens: &[imara_diff::Token],
-    interner: &Interner<&str>,
-    offset: usize,
-) -> Vec<usize> {
+fn token_starts(tokens: &[imara_diff::Token], interner: &Interner<&str>, offset: u32) -> Vec<u32> {
     let mut starts = vec![offset];
     for &token in tokens {
-        starts.push(starts.last().unwrap() + interner[token].len());
+        starts.push(starts.last().unwrap() + interner[token].len() as u32);
     }
     starts
 }
@@ -103,9 +100,9 @@ impl<'a> TokenSource for Words<'a> {
     }
 }
 
-fn bytes(starts: &[usize], tokens: std::ops::Range<u32>) -> Range<u32> {
-    Range {
-        start: starts[tokens.start as usize] as u32,
-        end: starts[tokens.end as usize] as u32,
+fn bytes(starts: &[u32], tokens: std::ops::Range<u32>) -> ByteRange {
+    ByteRange {
+        start: starts[tokens.start as usize],
+        end: starts[tokens.end as usize],
     }
 }

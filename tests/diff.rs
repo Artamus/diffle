@@ -4,6 +4,8 @@ mod markup;
 use diffle::{Edit, FileDiff, Options, Token, Whitespace, diff_file};
 
 mod word_refinement {
+    use diffle::{ByteRange, LineRange};
+
     use crate::markup::assert_word_diff;
 
     use super::*;
@@ -52,11 +54,11 @@ mod word_refinement {
                 before_lines: 2,
                 after_lines: 3,
                 edits: vec![Edit {
-                    before: Range::from(1..1),
-                    after: Range::from(1..2),
+                    before: LineRange::from(1..1),
+                    after: LineRange::from(1..2),
                     tokens: vec![Token::Novel {
-                        before: Range::from(5..5),
-                        after: Range::from(5..10),
+                        before: ByteRange::from(5..5),
+                        after: ByteRange::from(5..10),
                     }],
                 }],
             },
@@ -71,11 +73,11 @@ mod word_refinement {
                 before_lines: 3,
                 after_lines: 2,
                 edits: vec![Edit {
-                    before: Range::from(1..2),
-                    after: Range::from(1..1),
+                    before: LineRange::from(1..2),
+                    after: LineRange::from(1..1),
                     tokens: vec![Token::Novel {
-                        before: Range::from(5..10),
-                        after: Range::from(5..5),
+                        before: ByteRange::from(5..10),
+                        after: ByteRange::from(5..5),
                     }],
                 }],
             },
@@ -134,6 +136,8 @@ mod chaff_cleanup {
 }
 
 mod hunks {
+    use diffle::LineRange;
+
     use super::*;
 
     #[test]
@@ -147,8 +151,8 @@ mod hunks {
         let hunks = diff.hunks(2);
 
         assert_eq!(hunks.len(), 1);
-        assert_eq!(hunks[0].before, Range::from(0..7));
-        assert_eq!(hunks[0].after, Range::from(0..8));
+        assert_eq!(hunks[0].before, LineRange::from(0..7));
+        assert_eq!(hunks[0].after, LineRange::from(0..8));
         assert_eq!(hunks[0].edits, Range::from(0..2));
     }
 
@@ -163,11 +167,11 @@ mod hunks {
         let hunks = diff.hunks(1);
 
         assert_eq!(hunks.len(), 2);
-        assert_eq!(hunks[0].before, Range::from(0..3));
-        assert_eq!(hunks[0].after, Range::from(0..4));
+        assert_eq!(hunks[0].before, LineRange::from(0..3));
+        assert_eq!(hunks[0].after, LineRange::from(0..4));
         assert_eq!(hunks[0].edits, Range::from(0..1));
-        assert_eq!(hunks[1].before, Range::from(4..7));
-        assert_eq!(hunks[1].after, Range::from(5..8));
+        assert_eq!(hunks[1].before, LineRange::from(4..7));
+        assert_eq!(hunks[1].after, LineRange::from(5..8));
         assert_eq!(hunks[1].edits, Range::from(1..2));
     }
 }
@@ -222,6 +226,8 @@ mod whitespace {
     }
 
     mod ignore_layout {
+        use diffle::{ByteRange, LineRange};
+
         use super::*;
 
         const OPTIONS_IGNORE_LAYOUT: diffle::Options = Options {
@@ -237,8 +243,8 @@ mod whitespace {
             );
 
             assert_eq!(diff.edits.len(), 1);
-            assert_eq!(diff.edits[0].before, Range::from(3..3));
-            assert_eq!(diff.edits[0].after, Range::from(3..4));
+            assert_eq!(diff.edits[0].before, LineRange::from(3..3));
+            assert_eq!(diff.edits[0].after, LineRange::from(3..4));
         }
 
         #[test]
@@ -250,10 +256,10 @@ mod whitespace {
             );
 
             assert_eq!(diff.edits.len(), 2);
-            assert_eq!(diff.edits[0].before, Range::from(1..2));
-            assert_eq!(diff.edits[0].after, Range::from(1..1));
-            assert_eq!(diff.edits[1].before, Range::from(4..5));
-            assert_eq!(diff.edits[1].after, Range::from(3..3));
+            assert_eq!(diff.edits[0].before, LineRange::from(1..2));
+            assert_eq!(diff.edits[0].after, LineRange::from(1..1));
+            assert_eq!(diff.edits[1].before, LineRange::from(4..5));
+            assert_eq!(diff.edits[1].after, LineRange::from(3..3));
         }
 
         #[test]
@@ -268,20 +274,20 @@ mod whitespace {
                     before_lines: 3,
                     after_lines: 3,
                     edits: vec![Edit {
-                        before: Range::from(2..3),
-                        after: Range::from(2..3),
+                        before: LineRange::from(2..3),
+                        after: LineRange::from(2..3),
                         tokens: vec![
                             Token::Unchanged {
-                                before: Range::from(23..32), // indentation and send(
-                                after: Range::from(18..27),
+                                before: ByteRange::from(23..32), // indentation and send(
+                                after: ByteRange::from(18..27),
                             },
                             Token::Novel {
-                                before: Range::from(32..35), // old
-                                after: Range::from(27..30),  // new
+                                before: ByteRange::from(32..35), // old
+                                after: ByteRange::from(27..30),  // new
                             },
                             Token::Unchanged {
-                                before: Range::from(35..38), // ); and newline
-                                after: Range::from(30..33),
+                                before: ByteRange::from(35..38), // ); and newline
+                                after: ByteRange::from(30..33),
                             },
                         ],
                     }],
