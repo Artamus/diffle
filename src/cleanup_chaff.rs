@@ -6,7 +6,7 @@ use crate::Token;
 /// each side of it is considered a coincidental match and is therefore merged.
 /// Follows the chaff rule of diff-match-patch `diff_cleanupSemantic`,
 /// described in Neil Fraser's "Diff Strategies" (<https://neil.fraser.name/writing/diff/>)
-pub fn cleanup_chaff(tokens: Vec<Token>) -> Vec<Token> {
+pub fn cleanup_chaff(before: &str, tokens: Vec<Token>) -> Vec<Token> {
     if tokens.len() < 3 {
         return tokens;
     }
@@ -31,7 +31,7 @@ pub fn cleanup_chaff(tokens: Vec<Token>) -> Vec<Token> {
         {
             let a_len = max(a_before.len(), a_after.len());
             let b_len = max(b_before.len(), b_after.len());
-            let is_chaff = u.len() <= a_len && u.len() <= b_len;
+            let is_chaff = u.len() <= a_len && u.len() <= b_len && !before[*u].contains('\n');
 
             if is_chaff {
                 let merged_novel = Token::Novel {

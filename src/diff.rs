@@ -48,7 +48,7 @@ pub(super) fn diff_file(before: &str, after: &str, options: Options) -> FileDiff
             // - diff-match-patch chaff cleanup;
             // - TODO "overlap extraction" from diff-match-patch;
             // - TODO jj's "word-anchored refinement".
-            let cleaned_tokens = cleanup_chaff::cleanup_chaff(tokens);
+            let cleaned_tokens = cleanup_chaff::cleanup_chaff(before, tokens);
 
             Edit {
                 before: before_lines,

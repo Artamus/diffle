@@ -133,6 +133,15 @@ mod chaff_cleanup {
     fn merging_rechecks_earlier_matches_after_a_neighbor_grows() {
         assert_word_diff("aaaa...b,c", "xxxx...y,z", "[-aaaa...b,c-]{+xxxx...y,z+}");
     }
+
+    #[test]
+    fn matches_containing_a_line_break_are_preserved() {
+        assert_word_diff(
+            "old\nold\n",
+            "new\nnew\n",
+            "[-old-]{+new+}\n[-old-]{+new+}\n",
+        );
+    }
 }
 
 mod hunks {
