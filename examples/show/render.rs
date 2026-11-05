@@ -1,6 +1,11 @@
-use diffle::{FileDiff, Hunk, Token};
+#![allow(dead_code)]
+#![allow(unused_mut)]
+
+use diffle::{FileDiff, Hunk, LineRange, Token};
 
 use crate::Style;
+
+mod edit;
 
 pub fn render(before: &str, after: &str, diff: &FileDiff, style: Style) -> String {
     let before_lines = line_starts(before);
@@ -27,13 +32,24 @@ pub fn render(before: &str, after: &str, diff: &FileDiff, style: Style) -> Strin
     rendered
 }
 
-#[derive(Clone, Copy, Debug)]
+/// The consecutive data inside one hunk, there should always be a context in
+/// between two edits.
 pub enum Segment<'a> {
     Context(&'a str),
+    Edit {
+        lines_before: LineRange,
+        lines_after: LineRange,
+        spans: Vec<Span<'a>>,
+    },
+}
+/// A word level "run" inside an edit block.
+#[derive(Clone, Copy, Debug)]
+pub enum Span<'a> {
     Unchanged(&'a str),
     Removed(&'a str),
     Added(&'a str),
 }
+
 fn segments<'a>(
     before: &'a str,
     after: &'a str,
@@ -53,11 +69,16 @@ fn segments<'a>(
             segments.push(Segment::Context(pre_edit_context));
         }
 
-        let edit_segments = edit
+        let edit_spans = edit
             .tokens
             .iter()
-            .flat_map(|token| segment_of_token(before, after, token));
-        segments.extend(edit_segments);
+            .flat_map(|token| spans_of_token(before, after, token))
+            .collect();
+        segments.push(Segment::Edit {
+            lines_before: edit.before,
+            lines_after: edit.after,
+            spans: edit_spans,
+        });
 
         context_cursor = before_lines[edit.before.end as usize];
     }
@@ -74,23 +95,23 @@ fn segments<'a>(
 // Compute the indices for line starts, useful for being able to get the byte indices for changed lines.
 fn line_starts(text: &str) -> Vec<usize> {
     let mut starts = vec![0];
-    for line in text.split_inclusive("\n") {
+    for line in text.split_inclusive('\n') {
         starts.push(starts.last().unwrap() + line.len());
     }
     starts
 }
 
-fn segment_of_token<'a>(before: &'a str, after: &'a str, token: &Token) -> Vec<Segment<'a>> {
+fn spans_of_token<'a>(before: &'a str, after: &'a str, token: &Token) -> Vec<Span<'a>> {
     match *token {
         Token::Unchanged {
             before: u_before, ..
-        } => vec![Segment::Unchanged(&before[u_before])],
+        } => vec![Span::Unchanged(&before[u_before])],
         Token::Novel {
             before: n_before,
             after: n_after,
         } => {
-            let removed = (!n_before.is_empty()).then(|| Segment::Removed(&before[n_before]));
-            let added = (!n_after.is_empty()).then(|| Segment::Added(&after[n_after]));
+            let removed = (!n_before.is_empty()).then(|| Span::Removed(&before[n_before]));
+            let added = (!n_after.is_empty()).then(|| Span::Added(&after[n_after]));
 
             [removed, added].into_iter().flatten().collect()
         }
@@ -100,15 +121,12 @@ fn segment_of_token<'a>(before: &'a str, after: &'a str, token: &Token) -> Vec<S
 fn render_rows(hunk: &Hunk, segments: &[Segment], style: Style) -> String {
     let mut before_line = hunk.before.start + 1;
     let mut after_line = hunk.after.start + 1;
-    let mut row_before = false;
-    let mut row_after = false;
-    let mut current_row = String::new();
 
     let mut output_lines = String::new();
     for segment in segments {
-        match *segment {
+        match segment {
             Segment::Context(content) => {
-                for piece in content.split_inclusive("\n") {
+                for piece in content.split_inclusive('\n') {
                     let text = piece.strip_suffix('\n').unwrap_or(piece);
                     output_lines.push_str(&row(
                         Some(before_line),
@@ -122,88 +140,21 @@ fn render_rows(hunk: &Hunk, segments: &[Segment], style: Style) -> String {
                     after_line += 1;
                 }
             }
-            Segment::Unchanged(content) => {
-                for piece in content.split_inclusive("\n") {
-                    let text = piece.strip_suffix('\n');
-                    current_row.push_str(&escape(text.unwrap_or(piece)));
-
-                    row_before = true;
-                    row_after = true;
-
-                    if text.is_some() {
-                        output_lines.push_str(&row(
-                            row_before.then_some(before_line),
-                            row_after.then_some(after_line),
-                            RowKind::Changed,
-                            &current_row,
-                            style,
-                        ));
-
-                        row_before = false;
-                        row_after = false;
-                        before_line += 1;
-                        after_line += 1;
-                        current_row.clear();
-                    }
-                }
-            }
-            Segment::Removed(removed_content) => {
-                for piece in removed_content.split_inclusive("\n") {
-                    let text = piece.strip_suffix('\n');
-                    current_row.push_str(&highlight(text.unwrap_or(piece), Change::Removed, style));
-
-                    row_before = true;
-
-                    if text.is_some() {
-                        output_lines.push_str(&row(
-                            row_before.then_some(before_line),
-                            row_after.then_some(after_line),
-                            RowKind::Changed,
-                            &current_row,
-                            style,
-                        ));
-
-                        row_before = false;
-                        row_after = false;
-                        before_line += 1;
-                        current_row.clear();
-                    }
-                }
-            }
-            Segment::Added(added_content) => {
-                for piece in added_content.split_inclusive('\n') {
-                    let text = piece.strip_suffix('\n');
-                    current_row.push_str(&highlight(text.unwrap_or(piece), Change::Added, style));
-
-                    row_after = true;
-
-                    if text.is_some() {
-                        output_lines.push_str(&row(
-                            row_before.then_some(before_line),
-                            row_after.then_some(after_line),
-                            RowKind::Changed,
-                            &current_row,
-                            style,
-                        ));
-
-                        row_before = false;
-                        row_after = false;
-                        after_line += 1;
-                        current_row.clear();
-                    }
-                }
+            Segment::Edit {
+                spans,
+                lines_before,
+                lines_after,
+            } => {
+                let unified_edit = if edit::change_crosses_line(spans) {
+                    edit::render_edit_unified(spans, *lines_before, *lines_after, style)
+                } else {
+                    edit::render_edit_inline(spans, *lines_before, *lines_after, style)
+                };
+                output_lines.push_str(&unified_edit);
+                before_line = lines_before.end + 1;
+                after_line = lines_after.end + 1;
             }
         }
-    }
-
-    if !current_row.is_empty() {
-        output_lines.push_str(&row(
-            row_before.then_some(before_line),
-            row_after.then_some(after_line),
-            RowKind::Changed,
-            &current_row,
-            style,
-        ));
     }
 
     output_lines
@@ -240,6 +191,7 @@ fn row(
     format!("{} {}: {}\n", before_gutter, after_gutter, content)
 }
 
+#[derive(Clone, Copy, PartialEq)]
 enum Side {
     Before,
     After,
@@ -251,26 +203,6 @@ fn highlight_gutter(number: u32, row_kind: &RowKind, side: Side) -> String {
         (Side::Before, RowKind::Changed) => format!("\x1b[38;5;1m{number:>4}\x1b[39m"),
         (Side::After, RowKind::Context) => format!("\x1b[2m\x1b[38;5;2m{number:>4}\x1b[0m"),
         (Side::After, RowKind::Changed) => format!("\x1b[38;5;2m{number:>4}\x1b[39m"),
-    }
-}
-
-enum Change {
-    Removed,
-    Added,
-}
-
-fn highlight(text: &str, change: Change, style: Style) -> String {
-    let shown = match text {
-        "" => "⏎",
-        other => other,
-    };
-    let shown = escape(shown);
-
-    match (change, style) {
-        (Change::Removed, Style::Markup) => format!("[-{shown}-]"),
-        (Change::Removed, Style::Color) => format!("\x1b[4m\x1b[38;5;1m{shown}\x1b[24m\x1b[39m"),
-        (Change::Added, Style::Markup) => format!("{{+{shown}+}}"),
-        (Change::Added, Style::Color) => format!("\x1b[4m\x1b[38;5;2m{shown}\x1b[24m\x1b[39m"),
     }
 }
 
