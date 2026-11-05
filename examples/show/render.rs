@@ -7,7 +7,13 @@ use crate::Style;
 
 mod edit;
 
-pub fn render(before: &str, after: &str, diff: &FileDiff, style: Style) -> String {
+pub fn render(
+    before: &str,
+    after: &str,
+    diff: &FileDiff,
+    style: Style,
+    max_inline_alternations: u32,
+) -> String {
     let before_lines = line_starts(before);
 
     let mut rendered_until = 0;
@@ -19,7 +25,7 @@ pub fn render(before: &str, after: &str, diff: &FileDiff, style: Style) -> Strin
 
         let segments = segments(before, after, &before_lines, diff, &hunk);
 
-        let rendered_hunk = render_rows(&hunk, &segments, style);
+        let rendered_hunk = render_rows(&hunk, &segments, style, max_inline_alternations);
         rendered.push_str(&rendered_hunk);
 
         rendered_until = hunk.before.end;
@@ -118,7 +124,12 @@ fn spans_of_token<'a>(before: &'a str, after: &'a str, token: &Token) -> Vec<Spa
     }
 }
 
-fn render_rows(hunk: &Hunk, segments: &[Segment], style: Style) -> String {
+fn render_rows(
+    hunk: &Hunk,
+    segments: &[Segment],
+    style: Style,
+    max_inline_alternations: u32,
+) -> String {
     let mut before_line = hunk.before.start + 1;
     let mut after_line = hunk.after.start + 1;
 
@@ -145,7 +156,9 @@ fn render_rows(hunk: &Hunk, segments: &[Segment], style: Style) -> String {
                 lines_before,
                 lines_after,
             } => {
-                let unified_edit = if edit::change_crosses_line(spans) {
+                let unified_edit = if edit::change_crosses_line(spans)
+                    || edit::alternations(spans) > max_inline_alternations
+                {
                     edit::render_edit_unified(spans, *lines_before, *lines_after, style)
                 } else {
                     edit::render_edit_inline(spans, *lines_before, *lines_after, style)

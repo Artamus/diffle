@@ -11,6 +11,25 @@ pub fn change_crosses_line(spans: &[Span]) -> bool {
         .any(|span| matches!(span, Span::Removed(text) | Span::Added(text) if text.contains('\n')))
 }
 
+pub fn alternations(spans: &[Span]) -> u32 {
+    spans
+        .split(|span| matches!(span, Span::Unchanged(text) if text.contains('\n')))
+        .map(|row| {
+            row.iter()
+                .filter_map(|span| text_of_span(span).1)
+                .fold((0u32, None), |(count, last), change| {
+                    if last == Some(change) {
+                        (count, Some(change))
+                    } else {
+                        (count + 1, Some(change))
+                    }
+                })
+                .0
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 pub fn render_edit_inline(
     spans: &[Span],
     before_lines: LineRange,
@@ -170,7 +189,7 @@ fn side_text_of_span<'a>(span: &Span<'a>, side: Side) -> Option<(&'a str, Option
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Change {
     Removed,
     Added,

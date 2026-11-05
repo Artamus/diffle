@@ -7,12 +7,16 @@ use diffle::{Options, Whitespace};
 fn main() {
     let mut whitespace = Whitespace::Exact;
     let mut style = Style::Color;
+    let mut max_inline_alternations = 3;
     let mut paths = Vec::new();
 
     for arg in std::env::args().skip(1) {
         match arg.as_str() {
             "--ignore-layout" => whitespace = Whitespace::IgnoreLayout,
             "--markup" => style = Style::Markup,
+            alternation if alternation.starts_with("--max-inline-alternations=") => {
+                max_inline_alternations = max_alternations_of_arg(alternation);
+            }
             flag if flag.starts_with("-") => usage(),
             _ => paths.push(arg),
         }
@@ -34,14 +38,28 @@ fn main() {
         after.is_empty(),
         style,
     );
-    let rendered = render::render(&before, &after, &diff, style);
+    let rendered = render::render(&before, &after, &diff, style, max_inline_alternations);
     println!("{}", file_header);
     print!("{}", rendered);
 }
 
 fn usage() -> ! {
-    eprintln!("usage: show <before> <after> [--ignore-layout] [--markup]");
+    eprintln!(
+        "usage: show <before> <after> [--ignore-layout] [--markup] [--max-inline-alternations=3]"
+    );
     std::process::exit(2)
+}
+
+fn max_alternations_of_arg(arg: &str) -> u32 {
+    let alternation_arg = arg
+        .strip_prefix("--max-inline-alternations=")
+        .unwrap_or_else(|| usage());
+
+    if alternation_arg == "-1" {
+        u32::MAX
+    } else {
+        alternation_arg.parse().unwrap_or_else(|_| usage())
+    }
 }
 
 #[derive(Clone, Copy)]
