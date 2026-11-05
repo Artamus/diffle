@@ -92,15 +92,22 @@ fn format_file_header(
     after_empty: bool,
     style: Style,
 ) -> String {
-    let path = if let Some((_, before_rest)) = before_path.split_once("/")
-        && let Some((_, after_rest)) = after_path.split_once("/")
-        && before_rest == after_rest
+    let (before, after) = if let Some(before) = before_path.strip_prefix("left/")
+        && let Some(after) = after_path.strip_prefix("right/")
     {
-        before_rest.to_owned()
-    } else if after_empty {
-        before_path.to_owned()
+        (before, after)
     } else {
-        after_path.to_owned()
+        (before_path, after_path)
+    };
+
+    let path = if before == after {
+        before
+    } else if before_empty {
+        after
+    } else if after_empty {
+        before
+    } else {
+        &format!("{after} ({before} => {after})")
     };
 
     let change = match (before_empty, after_empty) {
