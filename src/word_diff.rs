@@ -1,8 +1,56 @@
-use imara_diff::{Algorithm, Diff, InternedInput, Interner, TokenSource};
+use imara_diff::{Algorithm, Diff, InternedInput, Interner, TokenSource, sources::lines};
 
-use crate::{ByteRange, Token};
+use crate::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Token, cleanup_chaff};
 
-pub fn refine_edit(
+pub fn refine(before: &str, after: &str, line_diff: &LineDiff) -> FileDiff {
+    let before_starts = line_starts(before);
+    let after_starts = line_starts(after);
+
+    let edits = line_diff
+        .edits
+        .iter()
+        .map(|edit| {
+            let before_bytes = byte_range(&before_starts, edit.before);
+            let after_bytes = byte_range(&after_starts, edit.after);
+
+            let tokens = refine_edit(before, after, before_bytes, after_bytes);
+
+            // Refinements:
+            // - diff-match-patch chaff cleanup;
+            // - TODO "overlap extraction" from diff-match-patch;
+            // - TODO jj's "word-anchored refinement".
+            let cleaned_tokens = cleanup_chaff::cleanup_chaff(before, tokens);
+
+            Edit {
+                before: edit.before,
+                after: edit.after,
+                tokens: cleaned_tokens,
+            }
+        })
+        .collect();
+
+    FileDiff {
+        before_line_count: line_diff.before_line_count,
+        after_line_count: line_diff.after_line_count,
+        edits,
+    }
+}
+
+fn line_starts(text: &str) -> Vec<u32> {
+    let mut starts = vec![0];
+    for line in lines(text) {
+        starts.push(starts.last().unwrap() + line.len() as u32);
+    }
+    starts
+}
+
+fn byte_range(line_starts: &[u32], lines: LineRange) -> ByteRange {
+    let start = line_starts[lines.start as usize];
+    let end = line_starts[lines.end as usize];
+    ByteRange { start, end }
+}
+
+fn refine_edit(
     before: &str,
     after: &str,
     before_bytes: ByteRange,

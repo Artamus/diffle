@@ -1,18 +1,47 @@
 use std::{ops::Index, range::Range};
 
 mod cleanup_chaff;
-mod diff;
 mod hunks;
+mod line_diff;
 mod word_diff;
 
+/// Matches the lines of `before` and `after` and returns what changed ([LineDiff]).
+pub fn match_lines(before: &str, after: &str, options: Options) -> LineDiff {
+    line_diff::match_lines(before, after, options)
+}
+
+/// Which lines of the two texts changed, without word-level detail.
+/// Can also be considered an "alignment" between the two texts.
+/// The edits are sorted and never overlap on either side, outside the edits the
+/// lines pair up 1:1.
+/// Pass to [refine] for word-level changes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LineDiff {
+    pub before_line_count: u32,
+    pub after_line_count: u32,
+    pub edits: Vec<LineEdit>,
+}
+
+/// 0-based indices into the original texts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LineEdit {
+    pub before: LineRange,
+    pub after: LineRange,
+}
+
+pub fn refine(before: &str, after: &str, line_diff: &LineDiff) -> FileDiff {
+    word_diff::refine(before, after, line_diff)
+}
+
 pub fn diff_file(before: &str, after: &str, options: Options) -> FileDiff {
-    diff::diff_file(before, after, options)
+    let line_diff = match_lines(before, after, options);
+    refine(before, after, &line_diff)
 }
 
 #[derive(PartialEq, Debug)]
 pub struct FileDiff {
-    pub before_lines: u32,
-    pub after_lines: u32,
+    pub before_line_count: u32,
+    pub after_line_count: u32,
     pub edits: Vec<Edit>,
 }
 

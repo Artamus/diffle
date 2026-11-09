@@ -31,7 +31,7 @@ pub fn render(
         rendered_until = hunk.before.end;
     }
 
-    if rendered_until < diff.before_lines {
+    if rendered_until < diff.before_line_count {
         rendered.push_str("    ...\n");
     }
 

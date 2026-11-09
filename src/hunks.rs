@@ -11,11 +11,11 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
 
     let clamped_before_end = min(
         first.before.end.saturating_add(context),
-        file_diff.before_lines,
+        file_diff.before_line_count,
     );
     let clamped_after_end = min(
         first.after.end.saturating_add(context),
-        file_diff.after_lines,
+        file_diff.after_line_count,
     );
     let mut open_hunk = Hunk {
         before: (first.before.start.saturating_sub(context)..clamped_before_end).into(),
@@ -30,7 +30,7 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
 
             let clamped_before_end = min(
                 edit.before.end.saturating_add(context),
-                file_diff.before_lines,
+                file_diff.before_line_count,
             );
             let before = LineRange {
                 start: open_hunk.before.start,
@@ -38,7 +38,7 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
             };
             let clamped_after_end = min(
                 edit.after.end.saturating_add(context),
-                file_diff.after_lines,
+                file_diff.after_line_count,
             );
             let after = LineRange {
                 start: open_hunk.after.start,
@@ -56,7 +56,7 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
 
             let clamped_before_end = min(
                 edit.before.end.saturating_add(context),
-                file_diff.before_lines,
+                file_diff.before_line_count,
             );
             let before = LineRange {
                 start: edit.before.start.saturating_sub(context),
@@ -64,7 +64,7 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
             };
             let clamped_after_end = min(
                 edit.after.end.saturating_add(context),
-                file_diff.after_lines,
+                file_diff.after_line_count,
             );
             let after = LineRange {
                 start: edit.after.start.saturating_sub(context),

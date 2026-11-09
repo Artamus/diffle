@@ -3,19 +3,16 @@ use imara_diff::{
     sources::{Lines, lines},
 };
 
-use crate::{
-    ByteRange, Edit, FileDiff, LineRange, Options, Whitespace, cleanup_chaff,
-    word_diff::refine_edit,
-};
+use crate::{LineDiff, LineEdit, LineRange, Options, Whitespace};
 
-pub(super) fn diff_file(before: &str, after: &str, options: Options) -> FileDiff {
-    let diff = match options.whitespace {
+pub fn match_lines(before: &str, after: &str, options: Options) -> LineDiff {
+    let (diff, before_lines, after_lines) = match options.whitespace {
         Whitespace::Exact => {
             let input = InternedInput::new(before, after);
             let mut diff = Diff::compute(imara_diff::Algorithm::Histogram, &input);
             diff.postprocess_lines(&input);
 
-            diff
+            (diff, input.before.len() as u32, input.after.len() as u32)
         }
         Whitespace::IgnoreLayout => {
             let input = InternedInput::new(IgnoreLayoutLines(before), IgnoreLayoutLines(after));
@@ -25,59 +22,23 @@ pub(super) fn diff_file(before: &str, after: &str, options: Options) -> FileDiff
             let heuristic = LayoutIndent::new(before, after, &input);
             diff.postprocess_with_heuristic(&input, heuristic);
 
-            diff
+            (diff, input.before.len() as u32, input.after.len() as u32)
         }
     };
 
-    // Get line starts from text the same way that imara does (for consistency)
-    // Take the edits we computed and extract their contents.
-    let before_starts = line_starts(before);
-    let after_starts = line_starts(after);
-
-    let edits: Vec<Edit> = diff
+    let line_edits: Vec<LineEdit> = diff
         .hunks()
-        .map(|hunk| {
-            let before_lines = LineRange::from(hunk.before);
-            let after_lines = LineRange::from(hunk.after);
-            let before_bytes = byte_range(&before_starts, before_lines);
-            let after_bytes = byte_range(&after_starts, after_lines);
-
-            let tokens = refine_edit(before, after, before_bytes, after_bytes);
-
-            // Refinements:
-            // - diff-match-patch chaff cleanup;
-            // - TODO "overlap extraction" from diff-match-patch;
-            // - TODO jj's "word-anchored refinement".
-            let cleaned_tokens = cleanup_chaff::cleanup_chaff(before, tokens);
-
-            Edit {
-                before: before_lines,
-                after: after_lines,
-                tokens: cleaned_tokens,
-            }
+        .map(|hunk| LineEdit {
+            before: LineRange::from(hunk.before),
+            after: LineRange::from(hunk.after),
         })
         .collect();
 
-    FileDiff {
-        before_lines: (before_starts.len() - 1) as u32,
-        after_lines: (after_starts.len() - 1) as u32,
-        edits,
+    LineDiff {
+        before_line_count: before_lines,
+        after_line_count: after_lines,
+        edits: line_edits,
     }
-}
-
-// Compute the indices for line starts, useful for being able to get the byte indices for changed lines.
-fn line_starts(text: &str) -> Vec<u32> {
-    let mut starts = vec![0];
-    for line in lines(text) {
-        starts.push(starts.last().unwrap() + line.len() as u32);
-    }
-    starts
-}
-
-fn byte_range(line_starts: &[u32], lines: LineRange) -> ByteRange {
-    let start = line_starts[lines.start as usize];
-    let end = line_starts[lines.end as usize];
-    ByteRange { start, end }
 }
 
 struct IgnoreLayoutLines<'a>(&'a str);

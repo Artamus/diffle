@@ -51,8 +51,8 @@ mod word_refinement {
         assert_eq!(
             diff_file("head\ntail\n", "head\nbody\ntail\n", Options::default()),
             FileDiff {
-                before_lines: 2,
-                after_lines: 3,
+                before_line_count: 2,
+                after_line_count: 3,
                 edits: vec![Edit {
                     before: LineRange::from(1..1),
                     after: LineRange::from(1..2),
@@ -70,8 +70,8 @@ mod word_refinement {
         assert_eq!(
             diff_file("head\nbody\ntail\n", "head\ntail\n", Options::default()),
             FileDiff {
-                before_lines: 3,
-                after_lines: 2,
+                before_line_count: 3,
+                after_line_count: 2,
                 edits: vec![Edit {
                     before: LineRange::from(1..2),
                     after: LineRange::from(1..1),
@@ -280,8 +280,8 @@ mod whitespace {
                     OPTIONS_IGNORE_LAYOUT
                 ),
                 FileDiff {
-                    before_lines: 3,
-                    after_lines: 3,
+                    before_line_count: 3,
+                    after_line_count: 3,
                     edits: vec![Edit {
                         before: LineRange::from(2..3),
                         after: LineRange::from(2..3),
@@ -352,8 +352,8 @@ mod whitespace {
                 OPTIONS_IGNORE_LAYOUT,
             );
 
-            assert_eq!(diff.before_lines, 2);
-            assert_eq!(diff.after_lines, 2);
+            assert_eq!(diff.before_line_count, 2);
+            assert_eq!(diff.after_line_count, 2);
             assert!(diff.edits.is_empty());
         }
 
@@ -375,8 +375,8 @@ mod whitespace {
                 OPTIONS_IGNORE_LAYOUT,
             );
 
-            assert_eq!(diff.before_lines, 2);
-            assert_eq!(diff.after_lines, 2);
+            assert_eq!(diff.before_line_count, 2);
+            assert_eq!(diff.after_line_count, 2);
             assert!(diff.edits.is_empty());
         }
 
