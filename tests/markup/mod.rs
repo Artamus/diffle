@@ -1,20 +1,58 @@
 #![allow(dead_code)]
 
-use diffle::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Options, Segment};
+use diffle::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Move, Options, Segment};
 
 #[track_caller]
 pub fn assert_line_diff_with(before: &str, after: &str, expected: &str, options: Options) {
     let line_diff = diffle::match_lines(before, after, options);
 
-    let rendered = render_lines(before, after, &line_diff);
+    let rendered = render_lines(before, after, &line_diff, &[]);
 
     assert_eq!(rendered, expected)
 }
 
-fn render_lines(before: &str, after: &str, line_diff: &LineDiff) -> String {
+#[track_caller]
+pub fn assert_moves_with(before: &str, after: &str, expected: &str, options: Options) {
+    let line_diff = diffle::match_lines(before, after, options);
+    let moves = diffle::detect_moves(before, after, &line_diff, options);
+    assert_moves_pair(before, after, &moves);
+
+    let rendered = render_lines(before, after, &line_diff, &moves);
+
+    assert_eq!(rendered, expected)
+}
+
+#[track_caller]
+fn assert_moves_pair(before: &str, after: &str, moves: &[Move]) {
     // For turning line indices to byte indices.
     let before_lines = line_starts(before);
     let after_lines = line_starts(after);
+
+    for m in moves {
+        let move_before_text = &before[byte_range(&before_lines, m.before)];
+        let move_before_lines = move_before_text
+            .split_inclusive('\n')
+            .map(|s| s.trim_start_matches([' ', '\t']));
+
+        let move_after_text = &after[byte_range(&after_lines, m.after)];
+        let move_after_lines = move_after_text
+            .split_inclusive('\n')
+            .map(|s| s.trim_start_matches([' ', '\t']));
+
+        assert!(
+            move_before_lines.eq(move_after_lines),
+            "a move before lines must be (leading whitespace ignored) equal to the move after: {move_before_text:?} / {move_after_text:?}; {m:?}"
+        )
+    }
+}
+
+fn render_lines(before: &str, after: &str, line_diff: &LineDiff, moves: &[Move]) -> String {
+    // For turning line indices to byte indices.
+    let before_lines = line_starts(before);
+    let after_lines = line_starts(after);
+
+    let moves_before: Vec<LineRange> = moves.iter().map(|m| m.before).collect();
+    let moves_after: Vec<LineRange> = moves.iter().map(|m| m.after).collect();
 
     let mut prev_unchanged_bytes_end: usize = 0;
     let mut rendered = String::new();
@@ -27,13 +65,25 @@ fn render_lines(before: &str, after: &str, line_diff: &LineDiff) -> String {
             .unwrap();
         rendered.push_str(common_lines);
 
-        if !edit.before.is_empty() {
-            let before_bytes = byte_range(&before_lines, edit.before);
-            rendered.push_str(&format!("[-{}-]", &before[before_bytes]));
+        let before_runs = runs(edit.before, &moves_before);
+        for (moved, lines) in before_runs {
+            let before_bytes = byte_range(&before_lines, lines);
+            let (open_marker, close_marker) = if moved { ("[>", ">]") } else { ("[-", "-]") };
+            rendered.push_str(&format!(
+                "{}{}{}",
+                open_marker, &before[before_bytes], close_marker
+            ));
         }
-        if !edit.after.is_empty() {
-            let after_bytes = byte_range(&after_lines, edit.after);
-            rendered.push_str(&format!("{{+{}+}}", &after[after_bytes]));
+
+        let after_runs = runs(edit.after, &moves_after);
+        for (moved, lines) in after_runs {
+            let after_bytes = byte_range(&after_lines, lines);
+            let (open_marker, close_marker) = if moved { ("{<", "<}") } else { ("{+", "+}") };
+
+            rendered.push_str(&format!(
+                "{}{}{}",
+                open_marker, &after[after_bytes], close_marker
+            ));
         }
 
         prev_unchanged_bytes_end = before_lines[edit.before.end as usize] as usize;
@@ -41,6 +91,26 @@ fn render_lines(before: &str, after: &str, line_diff: &LineDiff) -> String {
     rendered.push_str(&before[prev_unchanged_bytes_end..before.len()]);
 
     rendered
+}
+
+fn runs(edit_lines: LineRange, moves: &[LineRange]) -> Vec<(bool, LineRange)> {
+    let flagged: Vec<(u32, bool)> = (edit_lines.start..edit_lines.end)
+        .map(|line| (line, moves.iter().any(|m| contains(line, m))))
+        .collect();
+
+    flagged
+        .chunk_by(|a, b| a.1 == b.1)
+        .map(|run| {
+            (
+                run[0].1,
+                LineRange::from(run[0].0..run[run.len() - 1].0 + 1),
+            )
+        })
+        .collect()
+}
+
+fn contains(line_num: u32, move_lines: &LineRange) -> bool {
+    line_num >= move_lines.start && line_num < move_lines.end
 }
 
 #[track_caller]

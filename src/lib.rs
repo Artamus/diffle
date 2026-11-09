@@ -29,6 +29,25 @@ pub struct LineEdit {
     pub after: LineRange,
 }
 
+/// A move is a set of lines removed from one place and added to another.
+/// The moves are sorted by before.start.
+pub fn detect_moves(
+    _before: &str,
+    _after: &str,
+    _line_diff: &LineDiff,
+    _options: Options,
+) -> Vec<Move> {
+    // TODO
+    Vec::new()
+}
+
+/// 0-based indices into the original texts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Move {
+    pub before: LineRange,
+    pub after: LineRange,
+}
+
 pub fn refine(before: &str, after: &str, line_diff: &LineDiff) -> FileDiff {
     word_diff::refine(before, after, line_diff)
 }
