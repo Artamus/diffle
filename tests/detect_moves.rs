@@ -1,0 +1,312 @@
+use diffle::{LineDiff, LineEdit, Move, Options, detect_moves, match_lines};
+
+use crate::markup::assert_moves_with;
+
+use indoc::indoc;
+
+mod markup;
+
+#[test]
+fn moved_block_is_marked_on_both_sides() {
+    let before = indoc! {"
+        moved one
+        moved two
+        moved three
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        moved one
+        moved two
+        moved three
+    "};
+
+    let expected = indoc! {"
+        [>moved one
+        moved two
+        moved three
+        >]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {<moved one
+        moved two
+        moved three
+        <}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn moved_block_is_reported_once() {
+    let before = indoc! {"
+        moved one
+        moved two
+        moved three
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        moved one
+        moved two
+        moved three
+    "};
+
+    let line_diff = match_lines(before, after, Options::default());
+    let moves = detect_moves(before, after, &line_diff, Options::default());
+    assert_eq!(
+        moves,
+        vec![Move {
+            before: (0..3).into(),
+            after: (5..8).into(),
+        }]
+    );
+}
+
+#[test]
+fn only_the_moved_part_of_an_edit_is_marked() {
+    let before = indoc! {"
+        changed old
+        moved one
+        moved two
+        moved three
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        changed new
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        moved one
+        moved two
+        moved three
+    "};
+
+    let expected = indoc! {"
+        [-changed old
+        -][>moved one
+        moved two
+        moved three
+        >]{+changed new
+        +}stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {<moved one
+        moved two
+        moved three
+        <}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn longest_copy_wins() {
+    let before = indoc! {"
+        block one
+        block two
+        block three
+        block four
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        block one
+        block two
+        unrelated
+        block one
+        block two
+        block three
+        block four
+    "};
+
+    let expected = indoc! {"
+        [>block one
+        block two
+        block three
+        block four
+        >]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {+block one
+        block two
+        unrelated
+        +}{<block one
+        block two
+        block three
+        block four
+        <}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn equal_sources_earlier_one_wins() {
+    let before = indoc! {"
+        copy one
+        copy two
+        copy three
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+        stay seven
+        stay eight
+        copy one
+        copy two
+        copy three
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        copy one
+        copy two
+        copy three
+        stay five
+        stay six
+        stay seven
+        stay eight
+    "};
+
+    let expected = indoc! {"
+        [>copy one
+        copy two
+        copy three
+        >]stay one
+        stay two
+        stay three
+        stay four
+        {<copy one
+        copy two
+        copy three
+        <}stay five
+        stay six
+        stay seven
+        stay eight
+        [-copy one
+        copy two
+        copy three
+        -]"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn edit_does_not_pair_with_itself() {
+    let before = indoc! {"
+        moved one
+        moved two
+        moved three
+        other
+    "};
+    let after = indoc! {"
+        other
+        moved one
+        moved two
+        moved three
+    "};
+    let line_diff = LineDiff {
+        before_line_count: 4,
+        after_line_count: 4,
+        edits: vec![LineEdit {
+            before: (0..4).into(),
+            after: (0..4).into(),
+        }],
+    };
+
+    let moves = diffle::detect_moves(before, after, &line_diff, Options::default());
+    assert_eq!(moves, vec![]);
+}
+
+#[test]
+fn changed_lines_are_not_moves() {
+    let before = indoc! {"
+        head
+        old line
+        tail
+    "};
+    let after = indoc! {"
+        head
+        new line
+        tail
+    "};
+
+    let expected = indoc! {"
+        head
+        [-old line
+        -]{+new line
+        +}tail
+    "};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn single_moved_line_is_a_move() {
+    let before = indoc! {"
+        moved
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        moved
+    "};
+
+    let expected = indoc! {"
+        [>moved
+        >]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {<moved
+        <}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}

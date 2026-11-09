@@ -3,6 +3,7 @@ use std::{ops::Index, range::Range};
 mod cleanup_chaff;
 mod hunks;
 mod line_diff;
+mod moves;
 mod word_diff;
 
 /// Matches the lines of `before` and `after` and returns what changed ([LineDiff]).
@@ -32,13 +33,12 @@ pub struct LineEdit {
 /// A move is a set of lines removed from one place and added to another.
 /// The moves are sorted by before.start.
 pub fn detect_moves(
-    _before: &str,
-    _after: &str,
-    _line_diff: &LineDiff,
-    _options: Options,
+    before: &str,
+    after: &str,
+    line_diff: &LineDiff,
+    options: Options,
 ) -> Vec<Move> {
-    // TODO
-    Vec::new()
+    moves::detect_moves(before, after, line_diff, options)
 }
 
 /// 0-based indices into the original texts.
