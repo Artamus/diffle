@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 #![allow(unused_mut)]
 
-use diffle::{FileDiff, Hunk, LineRange, Token};
+use diffle::{FileDiff, Hunk, LineRange};
 
 use crate::Style;
 
@@ -76,9 +76,9 @@ fn segments<'a>(
         }
 
         let edit_spans = edit
-            .tokens
+            .segments
             .iter()
-            .flat_map(|token| spans_of_token(before, after, token))
+            .flat_map(|segment| spans_of_segment(before, after, segment))
             .collect();
         segments.push(Segment::Edit {
             lines_before: edit.before,
@@ -107,17 +107,21 @@ fn line_starts(text: &str) -> Vec<usize> {
     starts
 }
 
-fn spans_of_token<'a>(before: &'a str, after: &'a str, token: &Token) -> Vec<Span<'a>> {
-    match *token {
-        Token::Unchanged {
+fn spans_of_segment<'a>(
+    before: &'a str,
+    after: &'a str,
+    segment: &diffle::Segment,
+) -> Vec<Span<'a>> {
+    match *segment {
+        diffle::Segment::Unchanged {
             before: u_before, ..
         } => vec![Span::Unchanged(&before[u_before])],
-        Token::Novel {
-            before: n_before,
-            after: n_after,
+        diffle::Segment::Changed {
+            before: c_before,
+            after: c_after,
         } => {
-            let removed = (!n_before.is_empty()).then(|| Span::Removed(&before[n_before]));
-            let added = (!n_after.is_empty()).then(|| Span::Added(&after[n_after]));
+            let removed = (!c_before.is_empty()).then(|| Span::Removed(&before[c_before]));
+            let added = (!c_after.is_empty()).then(|| Span::Added(&after[c_after]));
 
             [removed, added].into_iter().flatten().collect()
         }

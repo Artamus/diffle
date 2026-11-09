@@ -55,13 +55,15 @@ impl FileDiff {
 pub struct Edit {
     pub before: LineRange,
     pub after: LineRange,
-    pub tokens: Vec<Token>,
+    pub segments: Vec<Segment>,
 }
 
+/// A maximal run of words with the same type (changed/unchanged) as byte ranges
+/// into the original text.
 #[derive(PartialEq, Debug, Clone)]
-pub enum Token {
+pub enum Segment {
     Unchanged { before: ByteRange, after: ByteRange },
-    Novel { before: ByteRange, after: ByteRange },
+    Changed { before: ByteRange, after: ByteRange },
 }
 
 #[derive(PartialEq, Debug, Clone)]

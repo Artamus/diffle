@@ -1,6 +1,6 @@
 use imara_diff::{Algorithm, Diff, InternedInput, Interner, TokenSource, sources::lines};
 
-use crate::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Token, cleanup_chaff};
+use crate::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Segment, cleanup_chaff};
 
 pub fn refine(before: &str, after: &str, line_diff: &LineDiff) -> FileDiff {
     let before_starts = line_starts(before);
@@ -13,18 +13,18 @@ pub fn refine(before: &str, after: &str, line_diff: &LineDiff) -> FileDiff {
             let before_bytes = byte_range(&before_starts, edit.before);
             let after_bytes = byte_range(&after_starts, edit.after);
 
-            let tokens = refine_edit(before, after, before_bytes, after_bytes);
+            let segments = refine_edit(before, after, before_bytes, after_bytes);
 
             // Refinements:
             // - diff-match-patch chaff cleanup;
             // - TODO "overlap extraction" from diff-match-patch;
             // - TODO jj's "word-anchored refinement".
-            let cleaned_tokens = cleanup_chaff::cleanup_chaff(before, tokens);
+            let cleaned_segments = cleanup_chaff::cleanup_chaff(before, segments);
 
             Edit {
                 before: edit.before,
                 after: edit.after,
-                tokens: cleaned_tokens,
+                segments: cleaned_segments,
             }
         })
         .collect();
@@ -55,7 +55,7 @@ fn refine_edit(
     after: &str,
     before_bytes: ByteRange,
     after_bytes: ByteRange,
-) -> Vec<Token> {
+) -> Vec<Segment> {
     let edit_before = &before[before_bytes];
     let edit_after = &after[after_bytes];
 
@@ -67,7 +67,7 @@ fn refine_edit(
     let before_word_starts = token_starts(&words.before, &words.interner, before_bytes.start);
     let after_word_starts = token_starts(&words.after, &words.interner, after_bytes.start);
 
-    let mut tokens = Vec::new();
+    let mut segments = Vec::new();
     let (mut bef, mut aft) = (0, 0);
     for word_hunk in word_diff.hunks() {
         // Unchanged words matched before *this* hunk and in between hunks as well.
@@ -75,11 +75,11 @@ fn refine_edit(
             let before = bytes(&before_word_starts, bef..word_hunk.before.start);
             let after = bytes(&after_word_starts, aft..word_hunk.after.start);
 
-            tokens.push(Token::Unchanged { before, after });
+            segments.push(Segment::Unchanged { before, after });
         }
 
         // Either of the two sides may be empty (word only removed or added).
-        tokens.push(Token::Novel {
+        segments.push(Segment::Changed {
             before: bytes(&before_word_starts, word_hunk.before.clone()),
             after: bytes(&after_word_starts, word_hunk.after.clone()),
         });
@@ -90,13 +90,13 @@ fn refine_edit(
     // Any unchanged words matched after the last hunk.
     let (before_end, after_end) = (words.before.len() as u32, words.after.len() as u32);
     if bef < before_end {
-        tokens.push(Token::Unchanged {
+        segments.push(Segment::Unchanged {
             before: bytes(&before_word_starts, bef..before_end),
             after: bytes(&after_word_starts, aft..after_end),
         })
     }
 
-    tokens
+    segments
 }
 
 fn token_starts(tokens: &[imara_diff::Token], interner: &Interner<&str>, offset: u32) -> Vec<u32> {

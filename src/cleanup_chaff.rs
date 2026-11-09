@@ -1,29 +1,29 @@
 use std::cmp::max;
 
-use crate::Token;
+use crate::Segment;
 
-/// Merges semantic chaff: an uynchanged piece no longer than the change on
+/// Merges semantic chaff: an unchanged piece no longer than the change on
 /// each side of it is considered a coincidental match and is therefore merged.
 /// Follows the chaff rule of diff-match-patch `diff_cleanupSemantic`,
 /// described in Neil Fraser's "Diff Strategies" (<https://neil.fraser.name/writing/diff/>)
-pub fn cleanup_chaff(before: &str, tokens: Vec<Token>) -> Vec<Token> {
-    if tokens.len() < 3 {
-        return tokens;
+pub fn cleanup_chaff(before: &str, segments: Vec<Segment>) -> Vec<Segment> {
+    if segments.len() < 3 {
+        return segments;
     }
 
-    // Loop over tokens, look at combinations of Novel-Unchanged-Novel.
-    let mut output: Vec<Token> = Vec::with_capacity(tokens.len());
-    for token in tokens {
-        output.push(token);
+    // Loop over segments, look at combinations of Changed-Unchanged-Changed.
+    let mut output: Vec<Segment> = Vec::with_capacity(segments.len());
+    for segment in segments {
+        output.push(segment);
 
         while let [
             ..,
-            Token::Novel {
+            Segment::Changed {
                 before: a_before,
                 after: a_after,
             },
-            Token::Unchanged { before: u, .. },
-            Token::Novel {
+            Segment::Unchanged { before: u, .. },
+            Segment::Changed {
                 before: b_before,
                 after: b_after,
             },
@@ -34,12 +34,12 @@ pub fn cleanup_chaff(before: &str, tokens: Vec<Token>) -> Vec<Token> {
             let is_chaff = u.len() <= a_len && u.len() <= b_len && !before[*u].contains('\n');
 
             if is_chaff {
-                let merged_novel = Token::Novel {
+                let merged_changed = Segment::Changed {
                     before: (a_before.start..b_before.end).into(),
                     after: (a_after.start..b_after.end).into(),
                 };
                 output.truncate(output.len() - 3);
-                output.push(merged_novel);
+                output.push(merged_changed);
             } else {
                 break;
             }

@@ -1,5 +1,5 @@
 mod markup;
-use diffle::{ByteRange, Edit, FileDiff, LineRange, Options, Token, Whitespace, diff_file};
+use diffle::{ByteRange, Edit, FileDiff, LineRange, Options, Segment, Whitespace, diff_file};
 
 const OPTIONS_IGNORE_LAYOUT: diffle::Options = Options {
     whitespace: Whitespace::IgnoreLayout,
@@ -19,16 +19,16 @@ fn keeps_line_ranges_and_token_offsets_in_the_original_text() {
             edits: vec![Edit {
                 before: LineRange::from(2..3),
                 after: LineRange::from(2..3),
-                tokens: vec![
-                    Token::Unchanged {
+                segments: vec![
+                    Segment::Unchanged {
                         before: ByteRange::from(23..32), // indentation and send(
                         after: ByteRange::from(18..27),
                     },
-                    Token::Novel {
+                    Segment::Changed {
                         before: ByteRange::from(32..35), // old
                         after: ByteRange::from(27..30),  // new
                     },
-                    Token::Unchanged {
+                    Segment::Unchanged {
                         before: ByteRange::from(35..38), // ); and newline
                         after: ByteRange::from(30..33),
                     },

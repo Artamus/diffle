@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use diffle::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Options, Token};
+use diffle::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Options, Segment};
 
 #[track_caller]
 pub fn assert_line_diff_with(before: &str, after: &str, expected: &str, options: Options) {
@@ -82,15 +82,15 @@ fn render(before: &str, after: &str, diff: &FileDiff) -> String {
 }
 
 fn render_edit(before: &str, after: &str, edit: &Edit) -> String {
-    edit.tokens
+    edit.segments
         .iter()
-        .map(|token| render_token(before, after, token))
+        .map(|segment| render_segment(before, after, segment))
         .collect::<String>()
 }
 
-fn render_token(before: &str, after: &str, token: &Token) -> String {
-    match *token {
-        Token::Unchanged {
+fn render_segment(before: &str, after: &str, segment: &Segment) -> String {
+    match *segment {
+        Segment::Unchanged {
             before: u_before,
             after: u_after,
         } => {
@@ -98,26 +98,26 @@ fn render_token(before: &str, after: &str, token: &Token) -> String {
             let text_after = &after[u_after];
             assert_eq!(
                 text_before, text_after,
-                "unchanged token {u_before:?}/{u_after:?}"
+                "unchanged segment {u_before:?}/{u_after:?}"
             );
 
             text_before.to_owned()
         }
-        Token::Novel {
-            before: n_before,
-            after: n_after,
+        Segment::Changed {
+            before: c_before,
+            after: c_after,
         } => {
-            let removed_text = if n_before.is_empty() {
+            let removed_text = if c_before.is_empty() {
                 String::new()
             } else {
-                let removed = &before[n_before];
+                let removed = &before[c_before];
                 format!("[-{}-]", removed)
             };
 
-            let added_text = if n_after.is_empty() {
+            let added_text = if c_after.is_empty() {
                 String::new()
             } else {
-                let added = &after[n_after];
+                let added = &after[c_after];
                 format!("{{+{}+}}", added)
             };
 
