@@ -45,7 +45,7 @@ pub fn detect_moves(
 }
 
 /// 0-based indices into the original texts.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Move {
     pub before: LineRange,
     pub after: LineRange,

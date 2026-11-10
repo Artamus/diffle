@@ -9,12 +9,27 @@ pub struct LineRange {
 }
 
 impl LineRange {
-    pub fn len(self) -> u32 {
+    pub fn len(&self) -> u32 {
         self.end - self.start
     }
 
-    pub fn is_empty(self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    pub fn overlaps(&self, other: &LineRange) -> bool {
+        self.start < other.end && other.start < self.end
+    }
+
+    pub fn intersection(&self, other: &LineRange) -> Option<LineRange> {
+        let start = self.start.max(other.start);
+        let end = self.end.min(other.end);
+
+        if start >= end {
+            None
+        } else {
+            Some(LineRange { start, end })
+        }
     }
 }
 

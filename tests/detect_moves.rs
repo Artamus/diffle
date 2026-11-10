@@ -362,3 +362,82 @@ fn two_long_lines_is_not_a_move() {
 
     assert_moves_with(before, after, expected, Options::default());
 }
+
+#[test]
+fn relink_overlapped_move() {
+    let before = indoc! {"
+        beta one
+        beta two
+        beta three
+        {
+        filler
+        {
+        alpha one
+        alpha two
+        alpha three
+        alpha four
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+        stay seven
+        stay eight
+        stay nine
+        stay ten
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+        stay seven
+        stay eight
+        stay nine
+        stay ten
+        beta one
+        beta two
+        beta three
+        {
+        alpha one
+        alpha two
+        alpha three
+        alpha four
+    "};
+
+    let expected = indoc! {"
+        [>beta one
+        beta two
+        beta three
+        >][-{
+        filler
+        -][>{
+        alpha one
+        alpha two
+        alpha three
+        alpha four
+        >]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+        stay seven
+        stay eight
+        stay nine
+        stay ten
+        {<beta one
+        beta two
+        beta three
+        {
+        alpha one
+        alpha two
+        alpha three
+        alpha four
+        <}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}

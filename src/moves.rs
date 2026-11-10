@@ -40,14 +40,26 @@ pub fn detect_moves(
 
     // Select "survivors".
     let mut kept: Vec<Move> = Vec::new();
-    moves.sort_by_key(|m| Reverse(m.before.len()));
-    for move_candidate in moves {
-        let clashes = kept.iter().any(|k| {
-            overlaps(move_candidate.before, k.before) || overlaps(move_candidate.after, k.after)
-        });
-        if !clashes {
-            kept.push(move_candidate);
-        }
+    while let Some(winner_idx) = moves
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, m)| Reverse(m.before.len()))
+        .map(|(i, _)| i)
+    {
+        let to_keep = moves.remove(winner_idx);
+
+        kept.push(to_keep);
+        moves = moves
+            .iter()
+            .filter_map(|m| {
+                let new_candidate = m.excluding(&to_keep);
+                if new_candidate.before.len() == m.before.len() {
+                    Some(*m)
+                } else {
+                    meets_threshold(&new_candidate, before).then_some(new_candidate)
+                }
+            })
+            .collect();
     }
 
     kept.sort_by_key(|m| m.before.start);
@@ -89,10 +101,6 @@ fn maybe_extract_move(
     }
 }
 
-fn overlaps(this: LineRange, that: LineRange) -> bool {
-    this.start < that.end && that.start < this.end
-}
-
 fn meets_threshold(candidate: &Move, before: &Text) -> bool {
     if candidate.before.len() < 3 {
         return false;
@@ -104,4 +112,28 @@ fn meets_threshold(candidate: &Move, before: &Text) -> bool {
         .filter(|c| c.is_alphanumeric())
         .nth(19)
         .is_some()
+}
+
+impl Move {
+    fn excluding(&self, kept: &Move) -> Move {
+        let before_intersection = self.before.intersection(&kept.before);
+        let after_intersection = self.after.intersection(&kept.after);
+
+        let safe_before_lines =
+            before_intersection.map_or(self.before.len(), |range| range.start - self.before.start);
+        let safe_after_lines =
+            after_intersection.map_or(self.after.len(), |range| range.start - self.after.start);
+        let kept_length = safe_before_lines.min(safe_after_lines);
+
+        Move {
+            before: LineRange {
+                start: self.before.start,
+                end: self.before.start + kept_length,
+            },
+            after: LineRange {
+                start: self.after.start,
+                end: self.after.start + kept_length,
+            },
+        }
+    }
 }
