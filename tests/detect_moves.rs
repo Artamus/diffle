@@ -180,7 +180,7 @@ fn longest_copy_wins() {
 }
 
 #[test]
-fn equal_sources_earlier_one_wins() {
+fn equal_sources_are_not_a_move() {
     let before = indoc! {"
         copy one
         copy two
@@ -212,17 +212,17 @@ fn equal_sources_earlier_one_wins() {
     "};
 
     let expected = indoc! {"
-        [>copy one
+        [-copy one
         copy two
         copy three
-        >]stay one
+        -]stay one
         stay two
         stay three
         stay four
-        {<copy one
+        {+copy one
         copy two
         copy three
-        <}stay five
+        +}stay five
         stay six
         stay seven
         stay eight
@@ -230,6 +230,61 @@ fn equal_sources_earlier_one_wins() {
         copy two
         copy three
         -]"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn equal_destinations_are_not_a_move() {
+    let before = indoc! {"
+        copy one
+        copy two
+        copy three
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+        stay seven
+        stay eight
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        copy one
+        copy two
+        copy three
+        stay five
+        stay six
+        stay seven
+        stay eight
+        copy one
+        copy two
+        copy three
+    "};
+
+    let expected = indoc! {"
+        [-copy one
+        copy two
+        copy three
+        -]stay one
+        stay two
+        stay three
+        stay four
+        {+copy one
+        copy two
+        copy three
+        +}stay five
+        stay six
+        stay seven
+        stay eight
+        {+copy one
+        copy two
+        copy three
+        +}"};
 
     assert_moves_with(before, after, expected, Options::default());
 }

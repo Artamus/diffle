@@ -58,6 +58,13 @@ pub fn detect_moves(
         .map(|(i, _)| i)
     {
         let to_keep = moves.remove(winner_idx);
+
+        let any_ties = moves.iter().any(|m| is_tie(m, &to_keep));
+        if any_ties {
+            moves.retain(|m| !is_tie(m, &to_keep));
+            continue;
+        }
+
         kept.push(to_keep);
 
         // "Refresh" the remaining moves by slicing "away" the kept move.
@@ -194,4 +201,10 @@ fn split_offsets(candidate_length: u32, exclude: Option<Range<u32>>) -> [Option<
             ]
         }
     }
+}
+
+fn is_tie(this: &Move, that: &Move) -> bool {
+    this.before.len() == that.before.len()
+        && this.after.len() == that.after.len()
+        && (this.before.overlaps(&that.before) || this.after.overlaps(&that.after))
 }
