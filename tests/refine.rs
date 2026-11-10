@@ -139,7 +139,7 @@ mod chaff_cleanup {
     }
 
     #[test]
-    fn merging_rechecks_earlier_matches_after_a_neighbor_grows() {
+    fn earlier_short_match_is_merged_once_its_neighbor_grows() {
         assert_word_diff("aaaa...b,c", "xxxx...y,z", "[-aaaa...b,c-]{+xxxx...y,z+}");
     }
 

@@ -130,7 +130,7 @@ fn only_the_moved_part_of_an_edit_is_marked() {
 }
 
 #[test]
-fn longest_copy_wins() {
+fn longer_copy_is_chosen_as_the_destination() {
     let before = indoc! {"
         block one
         block two
@@ -290,7 +290,7 @@ fn equal_destinations_are_not_a_move() {
 }
 
 #[test]
-fn edit_does_not_pair_with_itself() {
+fn lines_reordered_within_one_edit_are_not_a_move() {
     let before = indoc! {"
         moved one
         moved two
@@ -343,7 +343,7 @@ fn changed_lines_are_not_moves() {
 }
 
 #[test]
-fn too_few_characters_moved_is_not_a_move() {
+fn block_with_too_few_alphanumerics_is_not_a_move() {
     let before = indoc! {"
         a
         b
@@ -383,7 +383,7 @@ fn too_few_characters_moved_is_not_a_move() {
 }
 
 #[test]
-fn two_long_lines_is_not_a_move() {
+fn two_long_lines_are_not_a_move() {
     let before = indoc! {"
         aflongaflongkong
         beeline
@@ -419,7 +419,7 @@ fn two_long_lines_is_not_a_move() {
 }
 
 #[test]
-fn front_of_overlapped_move_is_kept() {
+fn move_sharing_its_last_line_with_a_longer_move_keeps_the_rest() {
     let before = indoc! {"
         beta one
         beta two
@@ -498,7 +498,7 @@ fn front_of_overlapped_move_is_kept() {
 }
 
 #[test]
-fn rear_of_overlapped_move_is_kept() {
+fn move_sharing_its_first_line_with_a_longer_move_keeps_the_rest() {
     let before = indoc! {"
         alpha one
         alpha two

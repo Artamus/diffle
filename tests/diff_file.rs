@@ -6,7 +6,7 @@ const OPTIONS_IGNORE_LAYOUT: diffle::Options = Options {
 };
 
 #[test]
-fn keeps_line_ranges_and_token_offsets_in_the_original_text() {
+fn keeps_line_ranges_and_segment_offsets_in_the_original_text() {
     assert_eq!(
         diff_file(
             &Text::new("// café\n    keep();  \n    send(old);\n"),
