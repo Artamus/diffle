@@ -1,4 +1,4 @@
-use diffle::{LineDiff, LineEdit, Move, Options, detect_moves, match_lines};
+use diffle::{LineDiff, LineEdit, Move, Options, Text, detect_moves, match_lines};
 
 use crate::markup::assert_moves_with;
 
@@ -69,8 +69,13 @@ fn moved_block_is_reported_once() {
         moved three
     "};
 
-    let line_diff = match_lines(before, after, Options::default());
-    let moves = detect_moves(before, after, &line_diff, Options::default());
+    let line_diff = match_lines(&Text::new(before), &Text::new(after), Options::default());
+    let moves = detect_moves(
+        &Text::new(before),
+        &Text::new(after),
+        &line_diff,
+        Options::default(),
+    );
     assert_eq!(
         moves,
         vec![Move {
@@ -244,15 +249,18 @@ fn edit_does_not_pair_with_itself() {
         moved three
     "};
     let line_diff = LineDiff {
-        before_line_count: 4,
-        after_line_count: 4,
         edits: vec![LineEdit {
             before: (0..4).into(),
             after: (0..4).into(),
         }],
     };
 
-    let moves = diffle::detect_moves(before, after, &line_diff, Options::default());
+    let moves = diffle::detect_moves(
+        &Text::new(before),
+        &Text::new(after),
+        &line_diff,
+        Options::default(),
+    );
     assert_eq!(moves, vec![]);
 }
 

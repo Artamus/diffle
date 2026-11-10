@@ -1,19 +1,13 @@
-use imara_diff::{Algorithm, Diff, InternedInput, Interner, TokenSource, sources::lines};
+use imara_diff::{Algorithm, Diff, InternedInput, Interner, TokenSource};
 
-use crate::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Segment, cleanup_chaff};
+use crate::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Segment, Text, cleanup_chaff};
 
-pub fn refine(before: &str, after: &str, line_diff: &LineDiff) -> FileDiff {
-    let before_starts = line_starts(before);
-    let after_starts = line_starts(after);
-
+pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
     let edits = line_diff
         .edits
         .iter()
         .map(|edit| {
-            let before_bytes = byte_range(&before_starts, edit.before);
-            let after_bytes = byte_range(&after_starts, edit.after);
-
-            let segments = refine_edit(before, after, before_bytes, after_bytes);
+            let segments = refine_edit(before, edit.before, after, edit.after);
 
             // Refinements:
             // - diff-match-patch chaff cleanup;
@@ -29,43 +23,33 @@ pub fn refine(before: &str, after: &str, line_diff: &LineDiff) -> FileDiff {
         })
         .collect();
 
-    FileDiff {
-        before_line_count: line_diff.before_line_count,
-        after_line_count: line_diff.after_line_count,
-        edits,
-    }
-}
-
-fn line_starts(text: &str) -> Vec<u32> {
-    let mut starts = vec![0];
-    for line in lines(text) {
-        starts.push(starts.last().unwrap() + line.len() as u32);
-    }
-    starts
-}
-
-fn byte_range(line_starts: &[u32], lines: LineRange) -> ByteRange {
-    let start = line_starts[lines.start as usize];
-    let end = line_starts[lines.end as usize];
-    ByteRange { start, end }
+    FileDiff { edits }
 }
 
 fn refine_edit(
-    before: &str,
-    after: &str,
-    before_bytes: ByteRange,
-    after_bytes: ByteRange,
+    before: &Text,
+    before_lines: LineRange,
+    after: &Text,
+    after_lines: LineRange,
 ) -> Vec<Segment> {
-    let edit_before = &before[before_bytes];
-    let edit_after = &after[after_bytes];
+    let edit_before = before.lines_text(before_lines);
+    let edit_after = after.lines_text(after_lines);
 
     let words = InternedInput::new(Words(edit_before), Words(edit_after));
     let mut word_diff = Diff::compute(Algorithm::Histogram, &words);
     // Custom heuristics might be useful for something down the line.
     word_diff.postprocess_no_heuristic(&words);
 
-    let before_word_starts = token_starts(&words.before, &words.interner, before_bytes.start);
-    let after_word_starts = token_starts(&words.after, &words.interner, after_bytes.start);
+    let before_word_starts = token_starts(
+        &words.before,
+        &words.interner,
+        before.byte_range(before_lines).start,
+    );
+    let after_word_starts = token_starts(
+        &words.after,
+        &words.interner,
+        after.byte_range(after_lines).start,
+    );
 
     let mut segments = Vec::new();
     let (mut bef, mut aft) = (0, 0);

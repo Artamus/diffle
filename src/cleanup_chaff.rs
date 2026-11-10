@@ -1,12 +1,12 @@
 use std::cmp::max;
 
-use crate::Segment;
+use crate::{Segment, Text};
 
 /// Merges semantic chaff: an unchanged piece no longer than the change on
 /// each side of it is considered a coincidental match and is therefore merged.
 /// Follows the chaff rule of diff-match-patch `diff_cleanupSemantic`,
 /// described in Neil Fraser's "Diff Strategies" (<https://neil.fraser.name/writing/diff/>)
-pub fn cleanup_chaff(before: &str, segments: Vec<Segment>) -> Vec<Segment> {
+pub fn cleanup_chaff(before: &Text, segments: Vec<Segment>) -> Vec<Segment> {
     if segments.len() < 3 {
         return segments;
     }
@@ -31,7 +31,8 @@ pub fn cleanup_chaff(before: &str, segments: Vec<Segment>) -> Vec<Segment> {
         {
             let a_len = max(a_before.len(), a_after.len());
             let b_len = max(b_before.len(), b_after.len());
-            let is_chaff = u.len() <= a_len && u.len() <= b_len && !before[*u].contains('\n');
+            let is_chaff =
+                u.len() <= a_len && u.len() <= b_len && !before.content()[*u].contains('\n');
 
             if is_chaff {
                 let merged_changed = Segment::Changed {

@@ -1,4 +1,4 @@
-use diffle::{LineDiff, LineEdit, LineRange, Options, Whitespace, match_lines};
+use diffle::{LineDiff, LineEdit, LineRange, Options, Text, Whitespace, match_lines};
 
 use crate::markup::assert_line_diff_with;
 
@@ -7,10 +7,12 @@ mod markup;
 #[test]
 fn inserted_lines_have_empty_before_ranges() {
     assert_eq!(
-        match_lines("head\ntail\n", "head\nbody\ntail\n", Options::default()),
+        match_lines(
+            &Text::new("head\ntail\n"),
+            &Text::new("head\nbody\ntail\n"),
+            Options::default()
+        ),
         LineDiff {
-            before_line_count: 2,
-            after_line_count: 3,
             edits: vec![LineEdit {
                 before: LineRange::from(1..1),
                 after: LineRange::from(1..2),
@@ -22,10 +24,12 @@ fn inserted_lines_have_empty_before_ranges() {
 #[test]
 fn deleted_lines_have_empty_after_ranges() {
     assert_eq!(
-        match_lines("head\nbody\ntail\n", "head\ntail\n", Options::default()),
+        match_lines(
+            &Text::new("head\nbody\ntail\n"),
+            &Text::new("head\ntail\n"),
+            Options::default()
+        ),
         LineDiff {
-            before_line_count: 3,
-            after_line_count: 2,
             edits: vec![LineEdit {
                 before: LineRange::from(1..2),
                 after: LineRange::from(1..1),
@@ -102,14 +106,22 @@ mod ignore_layout {
 
     #[test]
     fn ignores_indentation() {
-        let diff = match_lines("    work();\n", "\twork();\n", OPTIONS_IGNORE_LAYOUT);
+        let diff = match_lines(
+            &Text::new("    work();\n"),
+            &Text::new("\twork();\n"),
+            OPTIONS_IGNORE_LAYOUT,
+        );
 
         assert!(diff.edits.is_empty());
     }
 
     #[test]
     fn ignores_trailing_whitespace() {
-        let diff = match_lines("work(); \t \n", "work();\n", OPTIONS_IGNORE_LAYOUT);
+        let diff = match_lines(
+            &Text::new("work(); \t \n"),
+            &Text::new("work();\n"),
+            OPTIONS_IGNORE_LAYOUT,
+        );
 
         assert!(diff.edits.is_empty());
     }
@@ -117,8 +129,8 @@ mod ignore_layout {
     #[test]
     fn collapses_internal_ascii_whitespace_runs() {
         let diff = match_lines(
-            "let \t value   =\t1;\n",
-            "let value = 1;\n",
+            &Text::new("let \t value   =\t1;\n"),
+            &Text::new("let value = 1;\n"),
             OPTIONS_IGNORE_LAYOUT,
         );
 
@@ -143,13 +155,11 @@ mod ignore_layout {
     #[test]
     fn matches_layout_changes_in_crlf_lines() {
         let diff = match_lines(
-            "head\r\n    work();  \r\n",
-            "head\r\n\twork();\r\n",
+            &Text::new("head\r\n    work();  \r\n"),
+            &Text::new("head\r\n\twork();\r\n"),
             OPTIONS_IGNORE_LAYOUT,
         );
 
-        assert_eq!(diff.before_line_count, 2);
-        assert_eq!(diff.after_line_count, 2);
         assert!(diff.edits.is_empty());
     }
 
@@ -166,13 +176,11 @@ mod ignore_layout {
     #[test]
     fn matches_layout_changes_on_an_unterminated_last_line() {
         let diff = match_lines(
-            "head\n    work();  ",
-            "head\n\twork();",
+            &Text::new("head\n    work();  "),
+            &Text::new("head\n\twork();"),
             OPTIONS_IGNORE_LAYOUT,
         );
 
-        assert_eq!(diff.before_line_count, 2);
-        assert_eq!(diff.after_line_count, 2);
         assert!(diff.edits.is_empty());
     }
 

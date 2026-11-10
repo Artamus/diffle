@@ -3,26 +3,29 @@ use imara_diff::{
     sources::{Lines, lines},
 };
 
-use crate::{LineDiff, LineEdit, LineRange, Options, Whitespace};
+use crate::{LineDiff, LineEdit, LineRange, Options, Whitespace, text::Text};
 
-pub fn match_lines(before: &str, after: &str, options: Options) -> LineDiff {
-    let (diff, before_lines, after_lines) = match options.whitespace {
+pub fn match_lines(before: &Text, after: &Text, options: Options) -> LineDiff {
+    let diff = match options.whitespace {
         Whitespace::Exact => {
-            let input = InternedInput::new(before, after);
+            let input = InternedInput::new(before.content(), after.content());
             let mut diff = Diff::compute(imara_diff::Algorithm::Histogram, &input);
             diff.postprocess_lines(&input);
 
-            (diff, input.before.len() as u32, input.after.len() as u32)
+            diff
         }
         Whitespace::IgnoreLayout => {
-            let input = InternedInput::new(IgnoreLayoutLines(before), IgnoreLayoutLines(after));
+            let input = InternedInput::new(
+                IgnoreLayoutLines(before.content()),
+                IgnoreLayoutLines(after.content()),
+            );
             let mut diff = Diff::compute(imara_diff::Algorithm::Histogram, &input);
             // The heuristic doesn't work with trimmed indentation.
 
             let heuristic = LayoutIndent::new(before, after, &input);
             diff.postprocess_with_heuristic(&input, heuristic);
 
-            (diff, input.before.len() as u32, input.after.len() as u32)
+            diff
         }
     };
 
@@ -34,11 +37,7 @@ pub fn match_lines(before: &str, after: &str, options: Options) -> LineDiff {
         })
         .collect();
 
-    LineDiff {
-        before_line_count: before_lines,
-        after_line_count: after_lines,
-        edits: line_edits,
-    }
+    LineDiff { edits: line_edits }
 }
 
 struct IgnoreLayoutLines<'a>(&'a str);
@@ -82,22 +81,20 @@ fn trim_line(line: &str) -> String {
 
 /// Run imara's ` IndentHeuristic` on the original lines, not the whitespace-ignoring "keys".
 struct LayoutIndent<'a> {
-    before_lines: Vec<&'a str>,
-    after_lines: Vec<&'a str>,
+    before_text: &'a Text<'a>,
+    after_text: &'a Text<'a>,
     before_positions: Vec<Token>,
     after_positions: Vec<Token>,
     after_tokens: &'a [Token],
 }
 
 impl<'a> LayoutIndent<'a> {
-    fn new(before: &'a str, after: &'a str, input: &'a InternedInput<String>) -> Self {
-        let before_lines: Vec<&str> = lines(before).collect();
-        let before_positions: Vec<Token> = (0..before_lines.len() as u32).map(Token).collect();
-        let after_lines: Vec<&str> = lines(after).collect();
-        let after_positions: Vec<Token> = (0..after_lines.len() as u32).map(Token).collect();
+    fn new(before_text: &'a Text, after_text: &'a Text, input: &'a InternedInput<String>) -> Self {
+        let before_positions: Vec<Token> = (0..before_text.line_count()).map(Token).collect();
+        let after_positions: Vec<Token> = (0..after_text.line_count()).map(Token).collect();
         LayoutIndent {
-            before_lines,
-            after_lines,
+            before_text,
+            after_text,
             before_positions,
             after_positions,
             after_tokens: &input.after,
@@ -115,15 +112,15 @@ impl SliderHeuristic for LayoutIndent<'_> {
     ) -> u32 {
         // imara scores insertions in input.after and deletions in input.before.
         // Select the original lines whose indexes match this call's hunk range.
-        let (lines, positions) = if std::ptr::eq(tokens, self.after_tokens) {
-            (&self.after_lines, &self.after_positions)
+        let (text, positions) = if std::ptr::eq(tokens, self.after_tokens) {
+            (self.after_text, &self.after_positions)
         } else {
-            (&self.before_lines, &self.before_positions)
+            (self.before_text, &self.before_positions)
         };
 
         // Each synthetic token stores a line index. Normalized token IDs cannot provide this lookup.
         let mut indent = IndentHeuristic::new(|token: Token| {
-            IndentLevel::for_ascii_line(lines[token.0 as usize].bytes(), 8)
+            IndentLevel::for_ascii_line(text.line(token.0).bytes(), 8)
         });
         indent.best_slider_end(positions, hunk, earliest_end)
     }

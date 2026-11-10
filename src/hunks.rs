@@ -1,8 +1,8 @@
 use std::cmp::min;
 
-use crate::{FileDiff, Hunk, LineRange};
+use crate::{FileDiff, Hunk, LineRange, Text};
 
-pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
+pub fn hunks(file_diff: &FileDiff, before: &Text, after: &Text, context: u32) -> Vec<Hunk> {
     let Some(first) = file_diff.edits.first() else {
         return Vec::new();
     };
@@ -11,12 +11,9 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
 
     let clamped_before_end = min(
         first.before.end.saturating_add(context),
-        file_diff.before_line_count,
+        before.line_count(),
     );
-    let clamped_after_end = min(
-        first.after.end.saturating_add(context),
-        file_diff.after_line_count,
-    );
+    let clamped_after_end = min(first.after.end.saturating_add(context), after.line_count());
     let mut open_hunk = Hunk {
         before: (first.before.start.saturating_sub(context)..clamped_before_end).into(),
         after: (first.after.start.saturating_sub(context)..clamped_after_end).into(),
@@ -28,18 +25,13 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
         if edit.before.start.saturating_sub(context) <= open_hunk.before.end {
             // Merge the edit into the existing hunk.
 
-            let clamped_before_end = min(
-                edit.before.end.saturating_add(context),
-                file_diff.before_line_count,
-            );
+            let clamped_before_end =
+                min(edit.before.end.saturating_add(context), before.line_count());
             let before = LineRange {
                 start: open_hunk.before.start,
                 end: clamped_before_end,
             };
-            let clamped_after_end = min(
-                edit.after.end.saturating_add(context),
-                file_diff.after_line_count,
-            );
+            let clamped_after_end = min(edit.after.end.saturating_add(context), after.line_count());
             let after = LineRange {
                 start: open_hunk.after.start,
                 end: clamped_after_end,
@@ -54,18 +46,13 @@ pub fn hunks(file_diff: &FileDiff, context: u32) -> Vec<Hunk> {
             // Start a new disjoint hunk.
             hunks.push(open_hunk);
 
-            let clamped_before_end = min(
-                edit.before.end.saturating_add(context),
-                file_diff.before_line_count,
-            );
+            let clamped_before_end =
+                min(edit.before.end.saturating_add(context), before.line_count());
             let before = LineRange {
                 start: edit.before.start.saturating_sub(context),
                 end: clamped_before_end,
             };
-            let clamped_after_end = min(
-                edit.after.end.saturating_add(context),
-                file_diff.after_line_count,
-            );
+            let clamped_after_end = min(edit.after.end.saturating_add(context), after.line_count());
             let after = LineRange {
                 start: edit.after.start.saturating_sub(context),
                 end: clamped_after_end,

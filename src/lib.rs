@@ -5,12 +5,14 @@ mod hunks;
 mod line_diff;
 mod moves;
 mod range;
+mod text;
 mod word_diff;
 
 pub use range::{ByteRange, LineRange};
+pub use text::Text;
 
 /// Matches the lines of `before` and `after` and returns what changed ([LineDiff]).
-pub fn match_lines(before: &str, after: &str, options: Options) -> LineDiff {
+pub fn match_lines(before: &Text, after: &Text, options: Options) -> LineDiff {
     line_diff::match_lines(before, after, options)
 }
 
@@ -21,8 +23,6 @@ pub fn match_lines(before: &str, after: &str, options: Options) -> LineDiff {
 /// Pass to [refine] for word-level changes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LineDiff {
-    pub before_line_count: u32,
-    pub after_line_count: u32,
     pub edits: Vec<LineEdit>,
 }
 
@@ -36,8 +36,8 @@ pub struct LineEdit {
 /// A move is a set of lines removed from one place and added to another.
 /// The moves are sorted by before.start.
 pub fn detect_moves(
-    before: &str,
-    after: &str,
+    before: &Text,
+    after: &Text,
     line_diff: &LineDiff,
     options: Options,
 ) -> Vec<Move> {
@@ -51,25 +51,23 @@ pub struct Move {
     pub after: LineRange,
 }
 
-pub fn refine(before: &str, after: &str, line_diff: &LineDiff) -> FileDiff {
+pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
     word_diff::refine(before, after, line_diff)
 }
 
-pub fn diff_file(before: &str, after: &str, options: Options) -> FileDiff {
+pub fn diff_file(before: &Text, after: &Text, options: Options) -> FileDiff {
     let line_diff = match_lines(before, after, options);
     refine(before, after, &line_diff)
 }
 
 #[derive(PartialEq, Debug)]
 pub struct FileDiff {
-    pub before_line_count: u32,
-    pub after_line_count: u32,
     pub edits: Vec<Edit>,
 }
 
 impl FileDiff {
-    pub fn hunks(&self, context: u32) -> Vec<Hunk> {
-        hunks::hunks(self, context)
+    pub fn hunks(&self, before: &Text, after: &Text, context: u32) -> Vec<Hunk> {
+        hunks::hunks(self, before, after, context)
     }
 }
 

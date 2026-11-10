@@ -1,29 +1,27 @@
 #![allow(dead_code)]
 #![allow(unused_mut)]
 
-use diffle::{FileDiff, Hunk, LineRange};
+use diffle::{FileDiff, Hunk, LineRange, Text};
 
 use crate::Style;
 
 mod edit;
 
 pub fn render(
-    before: &str,
-    after: &str,
+    before: &Text,
+    after: &Text,
     diff: &FileDiff,
     style: Style,
     max_inline_alternations: u32,
 ) -> String {
-    let before_lines = line_starts(before);
-
     let mut rendered_until = 0;
     let mut rendered = String::new();
-    for hunk in diff.hunks(3) {
+    for hunk in diff.hunks(before, after, 3) {
         if hunk.before.start > rendered_until {
             rendered.push_str("    ...\n");
         }
 
-        let segments = segments(before, after, &before_lines, diff, &hunk);
+        let segments = segments(before, after, diff, &hunk);
 
         let rendered_hunk = render_rows(&hunk, &segments, style, max_inline_alternations);
         rendered.push_str(&rendered_hunk);
@@ -31,7 +29,7 @@ pub fn render(
         rendered_until = hunk.before.end;
     }
 
-    if rendered_until < diff.before_line_count {
+    if rendered_until < before.line_count() {
         rendered.push_str("    ...\n");
     }
 
@@ -57,9 +55,8 @@ pub enum Span<'a> {
 }
 
 fn segments<'a>(
-    before: &'a str,
-    after: &'a str,
-    before_lines: &[usize],
+    before: &Text<'a>,
+    after: &Text<'a>,
     diff: &FileDiff,
     hunk: &Hunk,
 ) -> Vec<Segment<'a>> {
@@ -67,10 +64,9 @@ fn segments<'a>(
 
     let hunk_edits = &diff.edits[hunk.edits];
 
-    let mut context_cursor = before_lines[hunk.before.start as usize];
+    let mut context_cursor = hunk.before.start;
     for edit in hunk_edits {
-        let edit_start = before_lines[edit.before.start as usize];
-        let pre_edit_context = &before[context_cursor..edit_start];
+        let pre_edit_context = before.lines_text((context_cursor..edit.before.start).into());
         if !pre_edit_context.is_empty() {
             segments.push(Segment::Context(pre_edit_context));
         }
@@ -86,11 +82,10 @@ fn segments<'a>(
             spans: edit_spans,
         });
 
-        context_cursor = before_lines[edit.before.end as usize];
+        context_cursor = edit.before.end;
     }
 
-    let context_end = before_lines[hunk.before.end as usize];
-    let post_edit_context = &before[context_cursor..context_end];
+    let post_edit_context = before.lines_text((context_cursor..hunk.before.end).into());
     if !post_edit_context.is_empty() {
         segments.push(Segment::Context(post_edit_context));
     }
@@ -98,30 +93,22 @@ fn segments<'a>(
     segments
 }
 
-// Compute the indices for line starts, useful for being able to get the byte indices for changed lines.
-fn line_starts(text: &str) -> Vec<usize> {
-    let mut starts = vec![0];
-    for line in text.split_inclusive('\n') {
-        starts.push(starts.last().unwrap() + line.len());
-    }
-    starts
-}
-
 fn spans_of_segment<'a>(
-    before: &'a str,
-    after: &'a str,
+    before: &Text<'a>,
+    after: &Text<'a>,
     segment: &diffle::Segment,
 ) -> Vec<Span<'a>> {
     match *segment {
         diffle::Segment::Unchanged {
             before: u_before, ..
-        } => vec![Span::Unchanged(&before[u_before])],
+        } => vec![Span::Unchanged(&before.content()[u_before])],
         diffle::Segment::Changed {
             before: c_before,
             after: c_after,
         } => {
-            let removed = (!c_before.is_empty()).then(|| Span::Removed(&before[c_before]));
-            let added = (!c_after.is_empty()).then(|| Span::Added(&after[c_after]));
+            let removed =
+                (!c_before.is_empty()).then(|| Span::Removed(&before.content()[c_before]));
+            let added = (!c_after.is_empty()).then(|| Span::Added(&after.content()[c_after]));
 
             [removed, added].into_iter().flatten().collect()
         }

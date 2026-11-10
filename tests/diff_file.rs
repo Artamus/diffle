@@ -1,5 +1,5 @@
 mod markup;
-use diffle::{ByteRange, Edit, FileDiff, LineRange, Options, Segment, Whitespace, diff_file};
+use diffle::{ByteRange, Edit, FileDiff, LineRange, Options, Segment, Text, Whitespace, diff_file};
 
 const OPTIONS_IGNORE_LAYOUT: diffle::Options = Options {
     whitespace: Whitespace::IgnoreLayout,
@@ -9,13 +9,11 @@ const OPTIONS_IGNORE_LAYOUT: diffle::Options = Options {
 fn keeps_line_ranges_and_token_offsets_in_the_original_text() {
     assert_eq!(
         diff_file(
-            "// café\n    keep();  \n    send(old);\n",
-            "// café\n\tkeep();\n    send(new);\n",
+            &Text::new("// café\n    keep();  \n    send(old);\n"),
+            &Text::new("// café\n\tkeep();\n    send(new);\n"),
             OPTIONS_IGNORE_LAYOUT
         ),
         FileDiff {
-            before_line_count: 3,
-            after_line_count: 3,
             edits: vec![Edit {
                 before: LineRange::from(2..3),
                 after: LineRange::from(2..3),

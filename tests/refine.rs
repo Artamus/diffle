@@ -1,4 +1,4 @@
-use diffle::{ByteRange, Edit, FileDiff, LineDiff, LineEdit, LineRange, Segment, refine};
+use diffle::{ByteRange, Edit, FileDiff, LineDiff, LineEdit, LineRange, Segment, Text, refine};
 
 use crate::markup::assert_word_diff;
 
@@ -9,20 +9,16 @@ fn inserted_lines_have_an_empty_before_range_at_the_insertion_point() {
     let before = "head\ntail\n";
     let after = "head\nbody\ntail\n";
     let line_diff = LineDiff {
-        before_line_count: 2,
-        after_line_count: 3,
         edits: vec![LineEdit {
             before: LineRange::from(1..1),
             after: LineRange::from(1..2),
         }],
     };
 
-    let diff = refine(before, after, &line_diff);
+    let diff = refine(&Text::new(before), &Text::new(after), &line_diff);
     assert_eq!(
         diff,
         FileDiff {
-            before_line_count: 2,
-            after_line_count: 3,
             edits: vec![Edit {
                 before: LineRange::from(1..1),
                 after: LineRange::from(1..2),
@@ -40,20 +36,16 @@ fn deleted_lines_have_an_empty_after_range_at_the_deletion_point() {
     let before = "head\nbody\ntail\n";
     let after = "head\ntail\n";
     let line_diff = LineDiff {
-        before_line_count: 3,
-        after_line_count: 2,
         edits: vec![LineEdit {
             before: LineRange::from(1..2),
             after: LineRange::from(1..1),
         }],
     };
 
-    let diff = refine(before, after, &line_diff);
+    let diff = refine(&Text::new(before), &Text::new(after), &line_diff);
     assert_eq!(
         diff,
         FileDiff {
-            before_line_count: 3,
-            after_line_count: 2,
             edits: vec![Edit {
                 before: LineRange::from(1..2),
                 after: LineRange::from(1..1),
