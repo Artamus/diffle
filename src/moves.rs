@@ -1,4 +1,7 @@
-use std::cmp::{Reverse, min};
+use std::{
+    cmp::{Reverse, min},
+    range::Range,
+};
 
 use crate::{LineDiff, LineRange, Move, Options, Text};
 
@@ -17,6 +20,14 @@ pub fn detect_moves(
 
             for before_line in outer_edit.before {
                 for after_line in inner_edit.after {
+                    // Skip starting points that are continuations of a previously detected run.
+                    if before_line != outer_edit.before.start
+                        && after_line != inner_edit.after.start
+                        && before.line(before_line - 1) == after.line(after_line - 1)
+                    {
+                        continue;
+                    }
+
                     let extracted_move = maybe_extract_move(
                         before,
                         after,
@@ -47,17 +58,15 @@ pub fn detect_moves(
         .map(|(i, _)| i)
     {
         let to_keep = moves.remove(winner_idx);
-
         kept.push(to_keep);
+
+        // "Refresh" the remaining moves by slicing "away" the kept move.
         moves = moves
             .iter()
-            .filter_map(|m| {
-                let new_candidate = m.excluding(&to_keep);
-                if new_candidate.before.len() == m.before.len() {
-                    Some(*m)
-                } else {
-                    meets_threshold(&new_candidate, before).then_some(new_candidate)
-                }
+            .flat_map(|m| {
+                m.slice_around(&to_keep)
+                    .into_iter()
+                    .filter(move |candidate| candidate == m || meets_threshold(candidate, before))
             })
             .collect();
     }
@@ -115,25 +124,74 @@ fn meets_threshold(candidate: &Move, before: &Text) -> bool {
 }
 
 impl Move {
-    fn excluding(&self, kept: &Move) -> Move {
-        let before_intersection = self.before.intersection(&kept.before);
-        let after_intersection = self.after.intersection(&kept.after);
-
-        let safe_before_lines =
-            before_intersection.map_or(self.before.len(), |range| range.start - self.before.start);
-        let safe_after_lines =
-            after_intersection.map_or(self.after.len(), |range| range.start - self.after.start);
-        let kept_length = safe_before_lines.min(safe_after_lines);
-
+    fn sub_move_at(&self, offset: Range<u32>) -> Move {
         Move {
             before: LineRange {
-                start: self.before.start,
-                end: self.before.start + kept_length,
+                start: self.before.start + offset.start,
+                end: self.before.start + offset.end,
             },
             after: LineRange {
-                start: self.after.start,
-                end: self.after.start + kept_length,
+                start: self.after.start + offset.start,
+                end: self.after.start + offset.end,
             },
+        }
+    }
+
+    /// Makes new, smaller moves, that are not covered by the already `kept` move.
+    /// Unfortunately I did not know how to make this any simpler.
+    fn slice_around(&self, kept: &Move) -> Vec<Move> {
+        let taken_before = self.before.intersection(&kept.before).map(|range| Range {
+            start: range.start - self.before.start,
+            end: range.end - self.before.start,
+        });
+
+        split_offsets(self.before.len(), taken_before)
+            .into_iter()
+            .flatten()
+            .map(|offset| self.sub_move_at(offset))
+            .flat_map(|before_trimmed| {
+                let taken_after =
+                    before_trimmed
+                        .after
+                        .intersection(&kept.after)
+                        .map(|range| Range {
+                            start: range.start - before_trimmed.after.start,
+                            end: range.end - before_trimmed.after.start,
+                        });
+
+                split_offsets(before_trimmed.after.len(), taken_after)
+                    .into_iter()
+                    .flatten()
+                    .map(move |offset| before_trimmed.sub_move_at(offset))
+            })
+            .collect()
+    }
+}
+
+/// Takes a length and splits in two based on the exclusion range.
+fn split_offsets(candidate_length: u32, exclude: Option<Range<u32>>) -> [Option<Range<u32>>; 2] {
+    match exclude {
+        None => [
+            Some(Range {
+                start: 0,
+                end: candidate_length,
+            }),
+            None,
+        ],
+        Some(exclude) => {
+            let front = Range {
+                start: 0,
+                end: exclude.start,
+            };
+            let rear = Range {
+                start: exclude.end,
+                end: candidate_length,
+            };
+
+            [
+                (!front.is_empty()).then_some(front),
+                (!rear.is_empty()).then_some(rear),
+            ]
         }
     }
 }
