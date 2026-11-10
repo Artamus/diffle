@@ -575,3 +575,131 @@ fn rear_of_overlapped_move_is_kept() {
 
     assert_moves_with(before, after, expected, Options::default());
 }
+
+#[test]
+fn uniformly_reindented_block_is_a_move() {
+    let before = indoc! {"
+        moved one
+        moved two
+        moved three
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+            moved one
+            moved two
+            moved three
+    "};
+
+    let expected = indoc! {"
+        [>moved one
+        moved two
+        moved three
+        >]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {<    moved one
+            moved two
+            moved three
+        <}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn unevenly_reindented_block_is_not_a_move() {
+    let before = indoc! {"
+        moved one
+        moved two
+        moved three
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+            moved one
+                moved two
+            moved three
+    "};
+
+    let expected = indoc! {"
+        [-moved one
+        moved two
+        moved three
+        -]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {+    moved one
+                moved two
+            moved three
+        +}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn blank_lines_do_not_break_a_reindented_move() {
+    let before = indoc! {"
+        moved one
+        moved two
+
+        moved three
+        moved four
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+            moved one
+            moved two
+
+            moved three
+            moved four
+    "};
+
+    let expected = indoc! {"
+        [>moved one
+        moved two
+
+        moved three
+        moved four
+        >]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {<    moved one
+            moved two
+
+            moved three
+            moved four
+        <}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}

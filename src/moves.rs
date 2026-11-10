@@ -23,7 +23,12 @@ pub fn detect_moves(
                     // Skip starting points that are continuations of a previously detected run.
                     if before_line != outer_edit.before.start
                         && after_line != inner_edit.after.start
-                        && before.line(before_line - 1) == after.line(after_line - 1)
+                        && continues_previous_run(
+                            before.line(before_line - 1),
+                            after.line(after_line - 1),
+                            before.line(before_line),
+                            after.line(after_line),
+                        )
                     {
                         continue;
                     }
@@ -92,10 +97,19 @@ fn maybe_extract_move(
 
     let limit = min(before_range.len(), after_range.len());
 
-    while found_move_length < limit
-        && before.line(before_range.start + found_move_length)
-            == after.line(after_range.start + found_move_length)
-    {
+    let mut indent_shift: Option<IndentShift> = None;
+    while found_move_length < limit {
+        let before_line = before.line(before_range.start + found_move_length);
+        let after_line = after.line(after_range.start + found_move_length);
+        if before_line.trim().is_empty() && after_line.trim().is_empty() {
+            found_move_length += 1;
+            continue;
+        }
+
+        let Some(shift) = matching_shift(before_line, after_line, indent_shift) else {
+            break;
+        };
+        indent_shift = Some(shift);
         found_move_length += 1;
     }
 
@@ -204,7 +218,66 @@ fn split_offsets(candidate_length: u32, exclude: Option<Range<u32>>) -> [Option<
 }
 
 fn is_tie(this: &Move, that: &Move) -> bool {
-    this.before.len() == that.before.len()
+    this != that
+        && this.before.len() == that.before.len()
         && this.after.len() == that.after.len()
         && (this.before.overlaps(&that.before) || this.after.overlaps(&that.after))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum IndentShift<'a> {
+    Unchanged,
+    IndentationAdded(&'a str),
+    IndentationRemoved(&'a str),
+}
+fn matching_shift<'a>(
+    before: &'a str,
+    after: &'a str,
+    shift: Option<IndentShift<'a>>,
+) -> Option<IndentShift<'a>> {
+    match shift {
+        None => {
+            if before == after {
+                Some(IndentShift::Unchanged)
+            } else if let Some(added) = after.strip_suffix(before)
+                && added.trim_start_matches([' ', '\t']).is_empty()
+            {
+                Some(IndentShift::IndentationAdded(added))
+            } else if let Some(removed) = before.strip_suffix(after)
+                && removed.trim_start_matches([' ', '\t']).is_empty()
+            {
+                Some(IndentShift::IndentationRemoved(removed))
+            } else {
+                None
+            }
+        }
+        Some(IndentShift::Unchanged) => (before == after).then_some(IndentShift::Unchanged),
+        Some(IndentShift::IndentationAdded(added)) => after
+            .strip_prefix(added)
+            .is_some_and(|a| a == before)
+            .then_some(IndentShift::IndentationAdded(added)),
+        Some(IndentShift::IndentationRemoved(removed)) => before
+            .strip_prefix(removed)
+            .is_some_and(|b| b == after)
+            .then_some(IndentShift::IndentationRemoved(removed)),
+    }
+}
+
+fn continues_previous_run(prev_before: &str, prev_after: &str, before: &str, after: &str) -> bool {
+    if prev_before.trim().is_empty() && prev_after.trim().is_empty() {
+        return false;
+    }
+
+    if before.trim().is_empty() && after.trim().is_empty() {
+        return false;
+    }
+
+    let Some(prev_shift) = matching_shift(prev_before, prev_after, None) else {
+        return false;
+    };
+    let Some(cur_shift) = matching_shift(before, after, None) else {
+        return false;
+    };
+
+    prev_shift == cur_shift
 }
