@@ -1,10 +1,14 @@
-use diffle::{LineDiff, LineEdit, Move, Options, Text, detect_moves, match_lines};
+use diffle::{LineDiff, LineEdit, Move, Options, Text, Whitespace, detect_moves, match_lines};
 
 use crate::markup::assert_moves_with;
 
 use indoc::indoc;
 
 mod markup;
+
+const OPTIONS_IGNORE_LAYOUT: diffle::Options = Options {
+    whitespace: Whitespace::IgnoreLayout,
+};
 
 #[test]
 fn moved_block_is_marked_on_both_sides() {
@@ -702,4 +706,138 @@ fn blank_lines_do_not_break_a_reindented_move() {
         <}"};
 
     assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn realigned_struct_fields_are_not_a_move_in_exact_mode() {
+    let before = indoc! {"
+        Name string
+        Age int
+        Email string
+        Phone string
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+        Name   string
+        Age    int
+        Email  string
+        Phone  string
+    "};
+
+    let expected = indoc! {"
+        [-Name string
+        Age int
+        Email string
+        Phone string
+        -]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+        {+Name   string
+        Age    int
+        Email  string
+        Phone  string
+        +}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn realigned_struct_fields_are_a_move_when_ignoring_layout() {
+    let before = indoc! {"
+        Name string
+        Age int
+        Email string
+        Phone string
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+        Name   string
+        Age    int
+        Email  string
+        Phone  string
+    "};
+
+    let expected = indoc! {"
+        [>Name string
+        Age int
+        Email string
+        Phone string
+        >]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        stay six
+        {<Name   string
+        Age    int
+        Email  string
+        Phone  string
+        <}"};
+
+    assert_moves_with(before, after, expected, OPTIONS_IGNORE_LAYOUT);
+}
+
+#[test]
+fn unevenly_reindented_block_is_a_move_when_ignoring_layout() {
+    let before = indoc! {"
+        moved one
+        moved two
+        moved three
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+            moved one
+                moved two
+            moved three
+    "};
+
+    let expected = indoc! {"
+        [>moved one
+        moved two
+        moved three
+        >]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {<    moved one
+                moved two
+            moved three
+        <}"};
+
+    assert_moves_with(before, after, expected, OPTIONS_IGNORE_LAYOUT);
 }

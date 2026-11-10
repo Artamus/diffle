@@ -100,7 +100,7 @@ pub struct Options {
     pub whitespace: Whitespace,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Whitespace {
     /// Every byte counts.
     #[default]

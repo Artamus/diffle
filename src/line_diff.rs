@@ -56,7 +56,7 @@ impl<'a> TokenSource for IgnoreLayoutLines<'a> {
     }
 }
 
-fn trim_line(line: &str) -> String {
+pub(crate) fn trim_line(line: &str) -> String {
     let (content, terminator) = match line.strip_suffix('\n') {
         Some(rest) => match rest.strip_suffix('\r') {
             Some(rest) => (rest, "\r\n"),

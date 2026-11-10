@@ -3,13 +3,13 @@ use std::{
     range::Range,
 };
 
-use crate::{LineDiff, LineRange, Move, Options, Text};
+use crate::{LineDiff, LineRange, Move, Options, Text, Whitespace, line_diff::trim_line};
 
 pub fn detect_moves(
     before: &Text,
     after: &Text,
     line_diff: &LineDiff,
-    _options: Options,
+    options: Options,
 ) -> Vec<Move> {
     let mut moves = Vec::new();
     for (idx, outer_edit) in line_diff.edits.iter().enumerate() {
@@ -28,6 +28,7 @@ pub fn detect_moves(
                             after.line(after_line - 1),
                             before.line(before_line),
                             after.line(after_line),
+                            options.whitespace,
                         )
                     {
                         continue;
@@ -44,6 +45,7 @@ pub fn detect_moves(
                             start: after_line,
                             end: inner_edit.after.end,
                         },
+                        options.whitespace,
                     );
 
                     if let Some(detected_move) = extracted_move {
@@ -92,6 +94,7 @@ fn maybe_extract_move(
     after: &Text,
     before_range: LineRange,
     after_range: LineRange,
+    whitespace: Whitespace,
 ) -> Option<Move> {
     let mut found_move_length = 0u32;
 
@@ -106,7 +109,7 @@ fn maybe_extract_move(
             continue;
         }
 
-        let Some(shift) = matching_shift(before_line, after_line, indent_shift) else {
+        let Some(shift) = matching_shift(before_line, after_line, indent_shift, whitespace) else {
             break;
         };
         indent_shift = Some(shift);
@@ -226,6 +229,7 @@ fn is_tie(this: &Move, that: &Move) -> bool {
 
 #[derive(Clone, Copy, PartialEq)]
 enum IndentShift<'a> {
+    Ignored,
     Unchanged,
     IndentationAdded(&'a str),
     IndentationRemoved(&'a str),
@@ -234,36 +238,51 @@ fn matching_shift<'a>(
     before: &'a str,
     after: &'a str,
     shift: Option<IndentShift<'a>>,
+    whitespace: Whitespace,
 ) -> Option<IndentShift<'a>> {
-    match shift {
-        None => {
-            if before == after {
-                Some(IndentShift::Unchanged)
-            } else if let Some(added) = after.strip_suffix(before)
-                && added.trim_start_matches([' ', '\t']).is_empty()
-            {
-                Some(IndentShift::IndentationAdded(added))
-            } else if let Some(removed) = before.strip_suffix(after)
-                && removed.trim_start_matches([' ', '\t']).is_empty()
-            {
-                Some(IndentShift::IndentationRemoved(removed))
-            } else {
-                None
-            }
+    match whitespace {
+        Whitespace::IgnoreLayout => {
+            (trim_line(before) == trim_line(after)).then_some(IndentShift::Ignored)
         }
-        Some(IndentShift::Unchanged) => (before == after).then_some(IndentShift::Unchanged),
-        Some(IndentShift::IndentationAdded(added)) => after
-            .strip_prefix(added)
-            .is_some_and(|a| a == before)
-            .then_some(IndentShift::IndentationAdded(added)),
-        Some(IndentShift::IndentationRemoved(removed)) => before
-            .strip_prefix(removed)
-            .is_some_and(|b| b == after)
-            .then_some(IndentShift::IndentationRemoved(removed)),
+        Whitespace::Exact => match shift {
+            None => {
+                if before == after {
+                    Some(IndentShift::Unchanged)
+                } else if let Some(added) = after.strip_suffix(before)
+                    && added.trim_start_matches([' ', '\t']).is_empty()
+                {
+                    Some(IndentShift::IndentationAdded(added))
+                } else if let Some(removed) = before.strip_suffix(after)
+                    && removed.trim_start_matches([' ', '\t']).is_empty()
+                {
+                    Some(IndentShift::IndentationRemoved(removed))
+                } else {
+                    None
+                }
+            }
+            Some(IndentShift::Unchanged) => (before == after).then_some(IndentShift::Unchanged),
+            Some(IndentShift::IndentationAdded(added)) => after
+                .strip_prefix(added)
+                .is_some_and(|a| a == before)
+                .then_some(IndentShift::IndentationAdded(added)),
+            Some(IndentShift::IndentationRemoved(removed)) => before
+                .strip_prefix(removed)
+                .is_some_and(|b| b == after)
+                .then_some(IndentShift::IndentationRemoved(removed)),
+            Some(IndentShift::Ignored) => {
+                unreachable!("IndentShift::Ignored is only produced in IgnoreLayout mode")
+            }
+        },
     }
 }
 
-fn continues_previous_run(prev_before: &str, prev_after: &str, before: &str, after: &str) -> bool {
+fn continues_previous_run(
+    prev_before: &str,
+    prev_after: &str,
+    before: &str,
+    after: &str,
+    whitespace: Whitespace,
+) -> bool {
     if prev_before.trim().is_empty() && prev_after.trim().is_empty() {
         return false;
     }
@@ -272,10 +291,10 @@ fn continues_previous_run(prev_before: &str, prev_after: &str, before: &str, aft
         return false;
     }
 
-    let Some(prev_shift) = matching_shift(prev_before, prev_after, None) else {
+    let Some(prev_shift) = matching_shift(prev_before, prev_after, None, whitespace) else {
         return false;
     };
-    let Some(cur_shift) = matching_shift(before, after, None) else {
+    let Some(cur_shift) = matching_shift(before, after, None, whitespace) else {
         return false;
     };
 

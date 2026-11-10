@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use diffle::{Edit, FileDiff, LineDiff, LineRange, Move, Options, Segment, Text};
+use diffle::{Edit, FileDiff, LineDiff, LineRange, Move, Options, Segment, Text, Whitespace};
 
 #[track_caller]
 pub fn assert_line_diff_with(before: &str, after: &str, expected: &str, options: Options) {
@@ -19,7 +19,7 @@ pub fn assert_moves_with(before: &str, after: &str, expected: &str, options: Opt
     let after_text = Text::new(after);
     let line_diff = diffle::match_lines(&before_text, &after_text, options);
     let moves = diffle::detect_moves(&before_text, &after_text, &line_diff, options);
-    assert_moves_pair(&before_text, &after_text, &moves);
+    assert_moves_pair(&before_text, &after_text, &moves, options.whitespace);
 
     let rendered = render_lines(&before_text, &after_text, &line_diff, &moves);
 
@@ -27,21 +27,27 @@ pub fn assert_moves_with(before: &str, after: &str, expected: &str, options: Opt
 }
 
 #[track_caller]
-fn assert_moves_pair(before: &Text, after: &Text, moves: &[Move]) {
+fn assert_moves_pair(before: &Text, after: &Text, moves: &[Move], whitespace: Whitespace) {
     for m in moves {
         let move_before_text = before.lines_text(m.before);
         let move_before_lines = move_before_text
             .split_inclusive('\n')
-            .map(|s| s.trim_start_matches([' ', '\t']));
+            .map(|s| match whitespace {
+                Whitespace::Exact => s.trim_start_matches([' ', '\t']).to_owned(),
+                Whitespace::IgnoreLayout => s.split_whitespace().collect::<Vec<_>>().join(" "),
+            });
 
         let move_after_text = after.lines_text(m.after);
         let move_after_lines = move_after_text
             .split_inclusive('\n')
-            .map(|s| s.trim_start_matches([' ', '\t']));
+            .map(|s| match whitespace {
+                Whitespace::Exact => s.trim_start_matches([' ', '\t']).to_owned(),
+                Whitespace::IgnoreLayout => s.split_whitespace().collect::<Vec<_>>().join(" "),
+            });
 
         assert!(
             move_before_lines.eq(move_after_lines),
-            "a move before lines must be (leading whitespace ignored) equal to the move after: {move_before_text:?} / {move_after_text:?}; {m:?}"
+            "a move's before and after lines must be equal under {whitespace:?}: {move_before_text:?} / {move_after_text:?}; {m:?}"
         )
     }
 }
