@@ -280,9 +280,11 @@ fn changed_lines_are_not_moves() {
 }
 
 #[test]
-fn single_moved_line_is_a_move() {
+fn too_few_characters_moved_is_not_a_move() {
     let before = indoc! {"
-        moved
+        a
+        b
+        c
         stay one
         stay two
         stay three
@@ -295,18 +297,60 @@ fn single_moved_line_is_a_move() {
         stay three
         stay four
         stay five
-        moved
+        a
+        b
+        c
     "};
 
     let expected = indoc! {"
-        [>moved
-        >]stay one
+        [-a
+        b
+        c
+        -]stay one
         stay two
         stay three
         stay four
         stay five
-        {<moved
-        <}"};
+        {+a
+        b
+        c
+        +}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn two_long_lines_is_not_a_move() {
+    let before = indoc! {"
+        aflongaflongkong
+        beeline
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        aflongaflongkong
+        beeline
+    "};
+
+    let expected = indoc! {"
+        [-aflongaflongkong
+        beeline
+        -]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {+aflongaflongkong
+        beeline
+        +}"};
 
     assert_moves_with(before, after, expected, Options::default());
 }

@@ -1,4 +1,4 @@
-use std::cmp::Reverse;
+use std::cmp::{Reverse, min};
 
 use imara_diff::sources::lines;
 
@@ -22,23 +22,22 @@ pub fn detect_moves(
 
             for before_line in outer_edit.before.start..outer_edit.before.end {
                 for after_line in inner_edit.after.start..inner_edit.after.end {
-                    // It checks from the starting point to the end of the block. So it takes both string refs, both ranges, prolly line_starts as well.
                     let extracted_move = maybe_extract_move(
-                        Foo {
-                            range_to_check: LineRange {
-                                start: before_line,
-                                end: outer_edit.before.end,
-                            },
+                        IndexedText {
                             text: before,
                             line_starts: &before_starts,
                         },
-                        Foo {
-                            range_to_check: LineRange {
-                                start: after_line,
-                                end: inner_edit.after.end,
-                            },
+                        IndexedText {
                             text: after,
                             line_starts: &after_starts,
+                        },
+                        LineRange {
+                            start: before_line,
+                            end: outer_edit.before.end,
+                        },
+                        LineRange {
+                            start: after_line,
+                            end: inner_edit.after.end,
                         },
                     );
 
@@ -74,65 +73,77 @@ fn line_starts(text: &str) -> Vec<u32> {
     starts
 }
 
-fn byte_range(line_starts: &[u32], line: u32) -> ByteRange {
+fn byte_range_line(line_starts: &[u32], line: u32) -> ByteRange {
     let start = line_starts[line as usize];
     let end = line_starts[(line + 1) as usize];
     ByteRange { start, end }
 }
 
-struct Foo<'a> {
-    range_to_check: LineRange,
+fn byte_range_lines(line_starts: &[u32], lines: LineRange) -> ByteRange {
+    let start = line_starts[lines.start as usize];
+    let end = line_starts[lines.end as usize];
+
+    ByteRange { start, end }
+}
+
+struct IndexedText<'a> {
     text: &'a str,
     line_starts: &'a [u32],
 }
-fn maybe_extract_move<'a>(before: Foo<'a>, after: Foo<'a>) -> Option<Move> {
-    let mut found_move: Option<Move> = None;
+fn maybe_extract_move<'a>(
+    before: IndexedText<'a>,
+    after: IndexedText<'a>,
+    before_range: LineRange,
+    after_range: LineRange,
+) -> Option<Move> {
+    let mut found_move_length = 0u32;
 
-    let mut before_line = before.range_to_check.start;
-    let mut after_line = after.range_to_check.start;
+    let limit = min(before_range.len(), after_range.len());
 
-    while before_line < before.range_to_check.end && after_line < after.range_to_check.end {
-        let before_text = &before.text[byte_range(before.line_starts, before_line)];
-        let after_text = &after.text[byte_range(after.line_starts, after_line)];
+    while found_move_length < limit {
+        let before_text = &before.text
+            [byte_range_line(before.line_starts, before_range.start + found_move_length)];
+        let after_text =
+            &after.text[byte_range_line(after.line_starts, after_range.start + found_move_length)];
 
         if before_text == after_text {
-            match found_move {
-                Some(ongoing_move) => {
-                    found_move = Some(Move {
-                        before: LineRange {
-                            start: ongoing_move.before.start,
-                            end: before_line + 1,
-                        },
-                        after: LineRange {
-                            start: ongoing_move.after.start,
-                            end: after_line + 1,
-                        },
-                    })
-                }
-                None => {
-                    found_move = Some(Move {
-                        before: LineRange {
-                            start: before_line,
-                            end: before_line + 1,
-                        },
-                        after: LineRange {
-                            start: after_line,
-                            end: after_line + 1,
-                        },
-                    })
-                }
-            }
-
-            before_line += 1;
-            after_line += 1;
+            found_move_length += 1;
         } else {
-            return found_move;
+            break;
         }
     }
 
-    found_move
+    let candidate_move = Move {
+        before: LineRange {
+            start: before_range.start,
+            end: before_range.start + found_move_length,
+        },
+        after: LineRange {
+            start: after_range.start,
+            end: after_range.start + found_move_length,
+        },
+    };
+
+    if meets_threshold(&candidate_move, before.text, before.line_starts) {
+        Some(candidate_move)
+    } else {
+        None
+    }
 }
 
 fn overlaps(this: LineRange, that: LineRange) -> bool {
     this.start < that.end && that.start < this.end
+}
+
+fn meets_threshold(candidate: &Move, before: &str, before_starts: &[u32]) -> bool {
+    if candidate.before.len() < 3 {
+        return false;
+    }
+
+    let text = &before[byte_range_lines(before_starts, candidate.before)];
+
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .nth(19)
+        .is_some()
 }
