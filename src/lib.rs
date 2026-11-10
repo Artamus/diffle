@@ -134,6 +134,16 @@ impl From<std::ops::Range<u32>> for LineRange {
     }
 }
 
+impl IntoIterator for LineRange {
+    type Item = u32;
+
+    type IntoIter = std::ops::Range<u32>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.start..self.end
+    }
+}
+
 /// Half-open, 0-based byte indices into the full original text.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct ByteRange {

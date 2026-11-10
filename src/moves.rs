@@ -20,8 +20,8 @@ pub fn detect_moves(
                 continue;
             }
 
-            for before_line in outer_edit.before.start..outer_edit.before.end {
-                for after_line in inner_edit.after.start..inner_edit.after.end {
+            for before_line in outer_edit.before {
+                for after_line in inner_edit.after {
                     let extracted_move = maybe_extract_move(
                         IndexedText {
                             text: before,

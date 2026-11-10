@@ -94,7 +94,8 @@ fn render_lines(before: &str, after: &str, line_diff: &LineDiff, moves: &[Move])
 }
 
 fn runs(edit_lines: LineRange, moves: &[LineRange]) -> Vec<(bool, LineRange)> {
-    let flagged: Vec<(u32, bool)> = (edit_lines.start..edit_lines.end)
+    let flagged: Vec<(u32, bool)> = edit_lines
+        .into_iter()
         .map(|line| (line, moves.iter().any(|m| contains(line, m))))
         .collect();
 
