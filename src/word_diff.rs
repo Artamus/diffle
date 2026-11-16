@@ -1,8 +1,14 @@
 use imara_diff::{Algorithm, Diff, InternedInput, Interner, TokenSource};
 
-use crate::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Segment, Text, cleanup_chaff};
+use crate::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Move, Segment, Text, cleanup_chaff};
 
-pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
+pub fn refine(
+    before: &Text,
+    after: &Text,
+    line_diff: &LineDiff,
+    _moves: &[Move],
+    _file: usize,
+) -> FileDiff {
     let edits = line_diff
         .edits
         .iter()
@@ -18,7 +24,9 @@ pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
             Edit {
                 before: edit.before,
                 after: edit.after,
-                segments: cleaned_segments,
+                kind: crate::EditKind::Refined {
+                    segments: cleaned_segments,
+                },
             }
         })
         .collect();

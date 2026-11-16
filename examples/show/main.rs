@@ -31,7 +31,7 @@ fn main() {
 
     let before_text = Text::new(&before);
     let after_text = Text::new(&after);
-    let diff = diffle::diff_file(&before_text, &after_text, Options { whitespace });
+    let diff = &diffle::diff_files(&[(&before_text, &after_text)], Options { whitespace }).files[0];
 
     let file_header = format_file_header(
         before_path,

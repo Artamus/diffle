@@ -1,4 +1,6 @@
-use diffle::{ByteRange, Edit, FileDiff, LineDiff, LineEdit, LineRange, Segment, Text, refine};
+use diffle::{
+    ByteRange, Edit, EditKind, FileDiff, LineDiff, LineEdit, LineRange, Segment, Text, refine,
+};
 
 use crate::markup::assert_word_diff;
 
@@ -22,10 +24,12 @@ fn inserted_lines_have_an_empty_before_range_at_the_insertion_point() {
             edits: vec![Edit {
                 before: LineRange::from(1..1),
                 after: LineRange::from(1..2),
-                segments: vec![Segment::Changed {
-                    before: ByteRange::from(5..5),
-                    after: ByteRange::from(5..10),
-                }]
+                kind: EditKind::Refined {
+                    segments: vec![Segment::Changed {
+                        before: ByteRange::from(5..5),
+                        after: ByteRange::from(5..10),
+                    }]
+                }
             }]
         }
     )
@@ -49,10 +53,12 @@ fn deleted_lines_have_an_empty_after_range_at_the_deletion_point() {
             edits: vec![Edit {
                 before: LineRange::from(1..2),
                 after: LineRange::from(1..1),
-                segments: vec![Segment::Changed {
-                    before: ByteRange::from(5..10),
-                    after: ByteRange::from(5..5),
-                }]
+                kind: EditKind::Refined {
+                    segments: vec![Segment::Changed {
+                        before: ByteRange::from(5..10),
+                        after: ByteRange::from(5..5),
+                    }]
+                }
             }]
         }
     )

@@ -5,9 +5,23 @@ use std::{
     range::Range,
 };
 
-use crate::{LineDiff, LineEdit, LineRange, Move, Options, Text, Whitespace, line_diff::trim_line};
+use crate::{
+    FileLines, LineDiff, LineEdit, LineRange, Move, Options, Text, Whitespace, line_diff::trim_line,
+};
 
 pub fn detect_moves(
+    files: &[(&Text, &Text)],
+    line_diffs: &[LineDiff],
+    options: Options,
+) -> Vec<Move> {
+    if files.len() == 1 {
+        detect_moves_internal(files[0].0, files[0].1, &line_diffs[0], options)
+    } else {
+        todo!("multifile API has not been implemented yet")
+    }
+}
+
+fn detect_moves_internal(
     before: &Text,
     after: &Text,
     line_diff: &LineDiff,
@@ -81,7 +95,7 @@ pub fn detect_moves(
     while let Some(winner_idx) = moves
         .iter()
         .enumerate()
-        .min_by_key(|(_, m)| Reverse(m.before.len()))
+        .min_by_key(|(_, m)| Reverse(m.before.lines.len()))
         .map(|(i, _)| i)
     {
         let to_keep = moves.remove(winner_idx);
@@ -105,7 +119,7 @@ pub fn detect_moves(
             .collect();
     }
 
-    kept.sort_by_key(|m| m.before.start);
+    kept.sort_by_key(|m| m.before.lines.start);
     kept
 }
 
@@ -207,13 +221,19 @@ fn maybe_extract_move(
     }
 
     let candidate_move = Move {
-        before: LineRange {
-            start: before_range.start,
-            end: before_range.start + found_move_length,
+        before: FileLines {
+            file: 0,
+            lines: LineRange {
+                start: before_range.start,
+                end: before_range.start + found_move_length,
+            },
         },
-        after: LineRange {
-            start: after_range.start,
-            end: after_range.start + found_move_length,
+        after: FileLines {
+            file: 0,
+            lines: LineRange {
+                start: after_range.start,
+                end: after_range.start + found_move_length,
+            },
         },
     };
 
@@ -278,11 +298,11 @@ fn meets_threshold(candidate: &Move, before: &Text) -> bool {
     let minimum_alphanumerics = 20;
 
     // We can exclude short moves before looking at the text.
-    if candidate.before.len() < minimum_nonblank_lines {
+    if candidate.before.lines.len() < minimum_nonblank_lines {
         return false;
     }
 
-    let text = before.lines_text(candidate.before);
+    let text = before.lines_text(candidate.before.lines);
 
     let has_enough_lines = text
         .split_inclusive('\n')
@@ -301,35 +321,40 @@ fn meets_threshold(candidate: &Move, before: &Text) -> bool {
 
 fn is_tie(this: &Move, that: &Move) -> bool {
     this != that
-        && this.before.len() == that.before.len()
-        && this.after.len() == that.after.len()
-        && (this.before.overlaps(&that.before) || this.after.overlaps(&that.after))
+        && this.before.lines.len() == that.before.lines.len()
+        && this.after.lines.len() == that.after.lines.len()
+        && (this.before.lines.overlaps(&that.before.lines)
+            || this.after.lines.overlaps(&that.after.lines))
 }
 
 impl Move {
     /// Makes new, smaller moves, that are not covered by the already `kept` move.
     /// Unfortunately I did not know how to make this any simpler.
     fn slice_around(&self, kept: &Move) -> Vec<Move> {
-        let taken_before = self.before.intersection(&kept.before).map(|range| Range {
-            start: range.start - self.before.start,
-            end: range.end - self.before.start,
-        });
+        let taken_before = self
+            .before
+            .lines
+            .intersection(&kept.before.lines)
+            .map(|range| Range {
+                start: range.start - self.before.lines.start,
+                end: range.end - self.before.lines.start,
+            });
 
-        split_offsets(self.before.len(), taken_before)
+        split_offsets(self.before.lines.len(), taken_before)
             .into_iter()
             .flatten()
             .map(|offset| self.sub_move_at(offset))
             .flat_map(|before_trimmed| {
-                let taken_after =
-                    before_trimmed
-                        .after
-                        .intersection(&kept.after)
-                        .map(|range| Range {
-                            start: range.start - before_trimmed.after.start,
-                            end: range.end - before_trimmed.after.start,
-                        });
+                let taken_after = before_trimmed
+                    .after
+                    .lines
+                    .intersection(&kept.after.lines)
+                    .map(|range| Range {
+                        start: range.start - before_trimmed.after.lines.start,
+                        end: range.end - before_trimmed.after.lines.start,
+                    });
 
-                split_offsets(before_trimmed.after.len(), taken_after)
+                split_offsets(before_trimmed.after.lines.len(), taken_after)
                     .into_iter()
                     .flatten()
                     .map(move |offset| before_trimmed.sub_move_at(offset))
@@ -339,13 +364,19 @@ impl Move {
 
     fn sub_move_at(&self, offset: Range<u32>) -> Move {
         Move {
-            before: LineRange {
-                start: self.before.start + offset.start,
-                end: self.before.start + offset.end,
+            before: FileLines {
+                file: 0,
+                lines: LineRange {
+                    start: self.before.lines.start + offset.start,
+                    end: self.before.lines.start + offset.end,
+                },
             },
-            after: LineRange {
-                start: self.after.start + offset.start,
-                end: self.after.start + offset.end,
+            after: FileLines {
+                file: 0,
+                lines: LineRange {
+                    start: self.after.lines.start + offset.start,
+                    end: self.after.lines.start + offset.end,
+                },
             },
         }
     }

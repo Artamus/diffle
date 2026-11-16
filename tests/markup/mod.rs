@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use diffle::{Edit, FileDiff, LineDiff, LineRange, Move, Options, Segment, Text, Whitespace};
+use diffle::{Diff, Edit, EditKind, LineDiff, LineRange, Move, Options, Segment, Text, Whitespace};
 
 #[track_caller]
 pub fn assert_line_diff_with(before: &str, after: &str, expected: &str, options: Options) {
@@ -18,7 +18,11 @@ pub fn assert_moves_with(before: &str, after: &str, expected: &str, options: Opt
     let before_text = Text::new(before);
     let after_text = Text::new(after);
     let line_diff = diffle::match_lines(&before_text, &after_text, options);
-    let moves = diffle::detect_moves(&before_text, &after_text, &line_diff, options);
+    let moves = diffle::detect_moves(
+        &[(&before_text, &after_text)],
+        &[line_diff.clone()],
+        options,
+    );
     assert_moves_pair(&before_text, &after_text, &moves, options.whitespace);
 
     let rendered = render_lines(&before_text, &after_text, &line_diff, &moves);
@@ -29,7 +33,7 @@ pub fn assert_moves_with(before: &str, after: &str, expected: &str, options: Opt
 #[track_caller]
 fn assert_moves_pair(before: &Text, after: &Text, moves: &[Move], whitespace: Whitespace) {
     for m in moves {
-        let move_before_text = before.lines_text(m.before);
+        let move_before_text = before.lines_text(m.before.lines);
         let move_before_lines = move_before_text
             .split_inclusive('\n')
             .map(|s| match whitespace {
@@ -37,7 +41,7 @@ fn assert_moves_pair(before: &Text, after: &Text, moves: &[Move], whitespace: Wh
                 Whitespace::IgnoreLayout => s.split_whitespace().collect::<Vec<_>>().join(" "),
             });
 
-        let move_after_text = after.lines_text(m.after);
+        let move_after_text = after.lines_text(m.after.lines);
         let move_after_lines = move_after_text
             .split_inclusive('\n')
             .map(|s| match whitespace {
@@ -53,8 +57,8 @@ fn assert_moves_pair(before: &Text, after: &Text, moves: &[Move], whitespace: Wh
 }
 
 fn render_lines(before: &Text, after: &Text, line_diff: &LineDiff, moves: &[Move]) -> String {
-    let moves_before: Vec<LineRange> = moves.iter().map(|m| m.before).collect();
-    let moves_after: Vec<LineRange> = moves.iter().map(|m| m.after).collect();
+    let moves_before: Vec<LineRange> = moves.iter().map(|m| m.before.lines).collect();
+    let moves_after: Vec<LineRange> = moves.iter().map(|m| m.after.lines).collect();
 
     let mut prev_unchanged_bytes_end = 0;
     let mut rendered = String::new();
@@ -124,18 +128,19 @@ pub fn assert_word_diff(before: &str, after: &str, expected: &str) {
 pub fn assert_word_diff_with(before: &str, after: &str, expected: &str, options: Options) {
     let before_text = Text::new(before);
     let after_text = Text::new(after);
-    let diff = diffle::diff_file(&before_text, &after_text, options);
+    let diff = diffle::diff_files(&[(&before_text, &after_text)], options);
 
     let rendered = render(&before_text, &after_text, &diff);
 
     assert_eq!(rendered, expected)
 }
 
-fn render(before: &Text, after: &Text, diff: &FileDiff) -> String {
+fn render(before: &Text, after: &Text, diff: &Diff) -> String {
     let mut rendered = String::new();
 
     let mut prev_unchanged_bytes_end = 0;
-    for edit in &diff.edits {
+    let first_file = &diff.files[0];
+    for edit in &first_file.edits {
         // Push everything between this edit and the previous.
         let common_lines = before.lines_text((prev_unchanged_bytes_end..edit.before.start).into());
         rendered.push_str(common_lines);
@@ -151,10 +156,14 @@ fn render(before: &Text, after: &Text, diff: &FileDiff) -> String {
 }
 
 fn render_edit(before: &Text, after: &Text, edit: &Edit) -> String {
-    edit.segments
-        .iter()
-        .map(|segment| render_segment(before, after, segment))
-        .collect::<String>()
+    match &edit.kind {
+        EditKind::Refined { segments } => segments
+            .iter()
+            .map(|segment| render_segment(before, after, segment))
+            .collect::<String>(),
+        EditKind::MovedOut { index: _ } => todo!(),
+        EditKind::MovedIn { index: _ } => todo!(),
+    }
 }
 
 fn render_segment(before: &Text, after: &Text, segment: &Segment) -> String {

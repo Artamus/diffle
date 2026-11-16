@@ -1,4 +1,4 @@
-use std::range::Range;
+use std::{iter::zip, range::Range};
 
 mod cleanup_chaff;
 mod hunks;
@@ -10,6 +10,33 @@ mod word_diff;
 
 pub use range::{ByteRange, LineRange};
 pub use text::Text;
+
+pub fn diff_files(files: &[(&Text, &Text)], options: Options) -> Diff {
+    let line_diffs: Vec<LineDiff> = files
+        .iter()
+        .map(|(before, after)| match_lines(before, after, options))
+        .collect();
+
+    let moves = detect_moves(files, &line_diffs, options);
+
+    let file_diffs: Vec<FileDiff> = zip(files, line_diffs)
+        .enumerate()
+        .map(|(file_idx, ((before, after), line_diff))| {
+            refine_with_moves(before, after, &line_diff, &moves, file_idx)
+        })
+        .collect();
+
+    Diff {
+        files: file_diffs,
+        moves: moves,
+    }
+}
+
+#[derive(PartialEq, Debug)]
+pub struct Diff {
+    pub files: Vec<FileDiff>,
+    pub moves: Vec<Move>,
+}
 
 /// Matches the lines of `before` and `after` and returns what changed ([LineDiff]).
 pub fn match_lines(before: &Text, after: &Text, options: Options) -> LineDiff {
@@ -33,31 +60,43 @@ pub struct LineEdit {
     pub after: LineRange,
 }
 
-/// A move is a set of lines removed from one place and added to another.
-/// The moves are sorted by before.start.
+/// A move is a substantial span of lines removed from one edit and added to
+/// another, computed between the files passed as arguments.
+/// The line_diffs must correspond to the files at the same index,
+/// panics if the lengths differ.
 pub fn detect_moves(
-    before: &Text,
-    after: &Text,
-    line_diff: &LineDiff,
+    files: &[(&Text, &Text)],
+    line_diffs: &[LineDiff],
     options: Options,
 ) -> Vec<Move> {
-    moves::detect_moves(before, after, line_diff, options)
+    moves::detect_moves(files, line_diffs, options)
 }
 
-/// 0-based indices into the original texts.
+/// A move is a range of lines that moved from one edit to another.
+/// Both sides have equal length, and each lies in a single edit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Move {
-    pub before: LineRange,
-    pub after: LineRange,
+    pub before: FileLines,
+    pub after: FileLines,
+}
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FileLines {
+    /// Which file the range belongs to (as passed into move detection).
+    pub file: usize,
+    pub lines: LineRange,
 }
 
 pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
-    word_diff::refine(before, after, line_diff)
+    word_diff::refine(before, after, line_diff, &[], 0)
 }
-
-pub fn diff_file(before: &Text, after: &Text, options: Options) -> FileDiff {
-    let line_diff = match_lines(before, after, options);
-    refine(before, after, &line_diff)
+pub fn refine_with_moves(
+    before: &Text,
+    after: &Text,
+    line_diff: &LineDiff,
+    moves: &[Move],
+    file: usize,
+) -> FileDiff {
+    word_diff::refine(before, after, line_diff, moves, file)
 }
 
 #[derive(PartialEq, Debug)]
@@ -75,7 +114,14 @@ impl FileDiff {
 pub struct Edit {
     pub before: LineRange,
     pub after: LineRange,
-    pub segments: Vec<Segment>,
+    pub kind: EditKind,
+}
+
+#[derive(PartialEq, Debug)]
+pub enum EditKind {
+    Refined { segments: Vec<Segment> },
+    MovedOut { index: usize }, // lines in `before`
+    MovedIn { index: usize },  // lines in `after`
 }
 
 /// A maximal run of words with the same type (changed/unchanged) as byte ranges
@@ -94,6 +140,7 @@ pub struct Hunk {
     /// Indices into FileDiff::edits.
     pub edits: Range<usize>,
 }
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     /// Which whitespace differences are taken into account when comparing lines and words.

@@ -1,4 +1,6 @@
-use diffle::{LineDiff, LineEdit, Move, Options, Text, Whitespace, detect_moves, match_lines};
+use diffle::{
+    FileLines, LineDiff, LineEdit, Move, Options, Text, Whitespace, detect_moves, match_lines,
+};
 
 use crate::markup::assert_moves_with;
 
@@ -75,16 +77,21 @@ fn moved_block_is_reported_once() {
 
     let line_diff = match_lines(&Text::new(before), &Text::new(after), Options::default());
     let moves = detect_moves(
-        &Text::new(before),
-        &Text::new(after),
-        &line_diff,
+        &[(&Text::new(before), &Text::new(after))],
+        &[line_diff],
         Options::default(),
     );
     assert_eq!(
         moves,
         vec![Move {
-            before: (0..3).into(),
-            after: (5..8).into(),
+            before: FileLines {
+                file: 0,
+                lines: (0..3).into()
+            },
+            after: FileLines {
+                file: 0,
+                lines: (5..8).into()
+            },
         }]
     );
 }
@@ -315,9 +322,8 @@ fn lines_reordered_within_one_edit_are_not_a_move() {
     };
 
     let moves = diffle::detect_moves(
-        &Text::new(before),
-        &Text::new(after),
-        &line_diff,
+        &[(&Text::new(before), &Text::new(after))],
+        &[line_diff],
         Options::default(),
     );
     assert_eq!(moves, vec![]);
@@ -961,4 +967,3 @@ fn unevenly_reindented_block_is_a_move_when_ignoring_layout() {
 
     assert_moves_with(before, after, expected, OPTIONS_IGNORE_LAYOUT);
 }
-

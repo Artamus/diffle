@@ -71,8 +71,14 @@ fn segments<'a>(
             segments.push(Segment::Context(pre_edit_context));
         }
 
-        let edit_spans = edit
-            .segments
+        let diffle::EditKind::Refined {
+            segments: edit_segments,
+        } = &edit.kind
+        else {
+            continue;
+        };
+
+        let edit_spans = edit_segments
             .iter()
             .flat_map(|segment| spans_of_segment(before, after, segment))
             .collect();
