@@ -135,15 +135,28 @@ fn maybe_extract_move(
 }
 
 fn meets_threshold(candidate: &Move, before: &Text) -> bool {
-    if candidate.before.len() < 3 {
+    let minimum_nonblank_lines = 3;
+    let minimum_alphanumerics = 20;
+
+    // We can exclude short moves before looking at the text.
+    if candidate.before.len() < minimum_nonblank_lines {
         return false;
     }
 
     let text = before.lines_text(candidate.before);
 
+    let has_enough_lines = text
+        .split_inclusive('\n')
+        .filter(|l| !l.trim().is_empty())
+        .nth((minimum_nonblank_lines - 1) as usize)
+        .is_some();
+    if !has_enough_lines {
+        return false;
+    }
+
     text.chars()
         .filter(|c| c.is_alphanumeric())
-        .nth(19)
+        .nth(minimum_alphanumerics - 1)
         .is_some()
 }
 

@@ -423,6 +423,126 @@ fn two_long_lines_are_not_a_move() {
 }
 
 #[test]
+fn blank_padding_does_not_make_a_short_block_a_move() {
+    let before = indoc! {"
+
+        thishereisalongenoughmovedline
+
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+
+        thishereisalongenoughmovedline
+
+        "};
+
+    let expected = indoc! {"
+        [-
+        thishereisalongenoughmovedline
+        
+        -]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {+
+        thishereisalongenoughmovedline
+        
+        +}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn internal_blank_lines_do_not_count_toward_minimum_move_length() {
+    let before = indoc! {"
+        thishereisalongenoughmovedline
+
+        thisisanotherlongmovedline
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        thishereisalongenoughmovedline
+
+        thisisanotherlongmovedline
+        "};
+
+    let expected = indoc! {"
+        [-thishereisalongenoughmovedline
+
+        thisisanotherlongmovedline
+        -]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {+thishereisalongenoughmovedline
+        
+        thisisanotherlongmovedline
+        +}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
+fn punctuation_only_lines_count_toward_minimum_move_length() {
+    let before = indoc! {"
+        function someFunction() {
+            return 'a';
+        }
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+    "};
+    let after = indoc! {"
+        stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        function someFunction() {
+            return 'a';
+        }
+        "};
+
+    let expected = indoc! {"
+        [>function someFunction() {
+            return 'a';
+        }
+        >]stay one
+        stay two
+        stay three
+        stay four
+        stay five
+        {<function someFunction() {
+            return 'a';
+        }
+        <}"};
+
+    assert_moves_with(before, after, expected, Options::default());
+}
+
+#[test]
 fn move_sharing_its_last_line_with_a_longer_move_keeps_the_rest() {
     let before = indoc! {"
         beta one
@@ -841,3 +961,4 @@ fn unevenly_reindented_block_is_a_move_when_ignoring_layout() {
 
     assert_moves_with(before, after, expected, OPTIONS_IGNORE_LAYOUT);
 }
+
