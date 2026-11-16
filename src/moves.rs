@@ -1,9 +1,11 @@
 use std::{
+    borrow::Cow,
     cmp::{Reverse, min},
+    collections::HashMap,
     range::Range,
 };
 
-use crate::{LineDiff, LineRange, Move, Options, Text, Whitespace, line_diff::trim_line};
+use crate::{LineDiff, LineEdit, LineRange, Move, Options, Text, Whitespace, line_diff::trim_line};
 
 pub fn detect_moves(
     before: &Text,
@@ -11,46 +13,64 @@ pub fn detect_moves(
     line_diff: &LineDiff,
     options: Options,
 ) -> Vec<Move> {
+    let after_inverse_index = build_inverse_index(after, &line_diff.edits, options.whitespace);
+
     let mut moves = Vec::new();
-    for (idx, outer_edit) in line_diff.edits.iter().enumerate() {
-        for (jdx, inner_edit) in line_diff.edits.iter().enumerate() {
-            if idx == jdx {
+
+    for (idx, edit) in line_diff.edits.iter().enumerate() {
+        for before_line in edit.before {
+            let before_line_content = before.line(before_line);
+            let normalized_content = normalize_line(before_line_content, options.whitespace);
+
+            let Some(matching_after_lines) = after_inverse_index.get(&normalized_content) else {
+                // No candidates found.
                 continue;
-            }
+            };
 
-            for before_line in outer_edit.before {
-                for after_line in inner_edit.after {
-                    // Skip starting points that are continuations of a previously detected run.
-                    if before_line != outer_edit.before.start
-                        && after_line != inner_edit.after.start
-                        && continues_previous_run(
-                            before.line(before_line - 1),
-                            after.line(after_line - 1),
-                            before.line(before_line),
-                            after.line(after_line),
-                            options.whitespace,
-                        )
-                    {
-                        continue;
-                    }
+            let is_before_start = before_line == edit.before.start;
 
-                    let extracted_move = maybe_extract_move(
-                        before,
-                        after,
-                        LineRange {
-                            start: before_line,
-                            end: outer_edit.before.end,
-                        },
-                        LineRange {
-                            start: after_line,
-                            end: inner_edit.after.end,
-                        },
+            for after_line in matching_after_lines {
+                // We skip a candidate if it's in the same edit ..
+                if after_line.edit_index == idx {
+                    continue;
+                }
+
+                let destination_edit = line_diff
+                    .edits
+                    .get(after_line.edit_index)
+                    .expect("the index came from this edit list");
+
+                // .. or if it's the continuation of an existing stored move.
+                let is_after_start = after_line.line_index == destination_edit.after.start;
+                if !is_before_start
+                    && !is_after_start
+                    && continues_previous_run(
+                        before.line(before_line - 1),
+                        after.line(after_line.line_index - 1),
+                        before.line(before_line),
+                        after.line(after_line.line_index),
                         options.whitespace,
-                    );
+                    )
+                {
+                    continue;
+                }
 
-                    if let Some(detected_move) = extracted_move {
-                        moves.push(detected_move);
-                    }
+                let extracted_move = maybe_extract_move(
+                    before,
+                    after,
+                    LineRange {
+                        start: before_line,
+                        end: edit.before.end,
+                    },
+                    LineRange {
+                        start: after_line.line_index,
+                        end: destination_edit.after.end,
+                    },
+                    options.whitespace,
+                );
+
+                if let Some(detected_move) = extracted_move {
+                    moves.push(detected_move);
                 }
             }
         }
@@ -89,6 +109,76 @@ pub fn detect_moves(
     kept
 }
 
+struct IndexedLine {
+    line_index: u32,
+    edit_index: usize,
+}
+fn build_inverse_index<'a>(
+    text: &Text<'a>,
+    edits: &[LineEdit],
+    whitespace: Whitespace,
+) -> HashMap<Cow<'a, str>, Vec<IndexedLine>> {
+    let mut inverse_index: HashMap<Cow<'a, str>, Vec<IndexedLine>> = HashMap::new();
+
+    for (idx, edit) in edits.iter().enumerate() {
+        for line_number in edit.after {
+            let line_content = text.line(line_number);
+
+            let normalized_content = normalize_line(line_content, whitespace);
+
+            inverse_index
+                .entry(normalized_content)
+                .or_default()
+                .push(IndexedLine {
+                    line_index: line_number,
+                    edit_index: idx,
+                });
+        }
+    }
+
+    inverse_index
+}
+
+fn normalize_line<'a>(line: &'a str, whitespace: Whitespace) -> Cow<'a, str> {
+    if is_blank(line) {
+        return Cow::Borrowed("");
+    }
+
+    match whitespace {
+        Whitespace::Exact => Cow::Borrowed(line.trim_start_matches([' ', '\t'])),
+        Whitespace::IgnoreLayout => Cow::Owned(trim_line(line)),
+    }
+}
+
+fn is_blank(text: &str) -> bool {
+    text.trim().is_empty()
+}
+
+fn continues_previous_run(
+    prev_before: &str,
+    prev_after: &str,
+    before: &str,
+    after: &str,
+    whitespace: Whitespace,
+) -> bool {
+    if is_blank(prev_before) && is_blank(prev_after) {
+        return false;
+    }
+
+    if is_blank(before) && is_blank(after) {
+        return false;
+    }
+
+    let Some(prev_shift) = matching_shift(prev_before, prev_after, None, whitespace) else {
+        return false;
+    };
+    let Some(cur_shift) = matching_shift(before, after, None, whitespace) else {
+        return false;
+    };
+
+    prev_shift == cur_shift
+}
+
 fn maybe_extract_move(
     before: &Text,
     after: &Text,
@@ -104,7 +194,7 @@ fn maybe_extract_move(
     while found_move_length < limit {
         let before_line = before.line(before_range.start + found_move_length);
         let after_line = after.line(after_range.start + found_move_length);
-        if before_line.trim().is_empty() && after_line.trim().is_empty() {
+        if is_blank(before_line) && is_blank(after_line) {
             found_move_length += 1;
             continue;
         }
@@ -132,112 +222,6 @@ fn maybe_extract_move(
     } else {
         None
     }
-}
-
-fn meets_threshold(candidate: &Move, before: &Text) -> bool {
-    let minimum_nonblank_lines = 3;
-    let minimum_alphanumerics = 20;
-
-    // We can exclude short moves before looking at the text.
-    if candidate.before.len() < minimum_nonblank_lines {
-        return false;
-    }
-
-    let text = before.lines_text(candidate.before);
-
-    let has_enough_lines = text
-        .split_inclusive('\n')
-        .filter(|l| !l.trim().is_empty())
-        .nth((minimum_nonblank_lines - 1) as usize)
-        .is_some();
-    if !has_enough_lines {
-        return false;
-    }
-
-    text.chars()
-        .filter(|c| c.is_alphanumeric())
-        .nth(minimum_alphanumerics - 1)
-        .is_some()
-}
-
-impl Move {
-    fn sub_move_at(&self, offset: Range<u32>) -> Move {
-        Move {
-            before: LineRange {
-                start: self.before.start + offset.start,
-                end: self.before.start + offset.end,
-            },
-            after: LineRange {
-                start: self.after.start + offset.start,
-                end: self.after.start + offset.end,
-            },
-        }
-    }
-
-    /// Makes new, smaller moves, that are not covered by the already `kept` move.
-    /// Unfortunately I did not know how to make this any simpler.
-    fn slice_around(&self, kept: &Move) -> Vec<Move> {
-        let taken_before = self.before.intersection(&kept.before).map(|range| Range {
-            start: range.start - self.before.start,
-            end: range.end - self.before.start,
-        });
-
-        split_offsets(self.before.len(), taken_before)
-            .into_iter()
-            .flatten()
-            .map(|offset| self.sub_move_at(offset))
-            .flat_map(|before_trimmed| {
-                let taken_after =
-                    before_trimmed
-                        .after
-                        .intersection(&kept.after)
-                        .map(|range| Range {
-                            start: range.start - before_trimmed.after.start,
-                            end: range.end - before_trimmed.after.start,
-                        });
-
-                split_offsets(before_trimmed.after.len(), taken_after)
-                    .into_iter()
-                    .flatten()
-                    .map(move |offset| before_trimmed.sub_move_at(offset))
-            })
-            .collect()
-    }
-}
-
-/// Takes a length and splits in two based on the exclusion range.
-fn split_offsets(candidate_length: u32, exclude: Option<Range<u32>>) -> [Option<Range<u32>>; 2] {
-    match exclude {
-        None => [
-            Some(Range {
-                start: 0,
-                end: candidate_length,
-            }),
-            None,
-        ],
-        Some(exclude) => {
-            let front = Range {
-                start: 0,
-                end: exclude.start,
-            };
-            let rear = Range {
-                start: exclude.end,
-                end: candidate_length,
-            };
-
-            [
-                (!front.is_empty()).then_some(front),
-                (!rear.is_empty()).then_some(rear),
-            ]
-        }
-    }
-}
-
-fn is_tie(this: &Move, that: &Move) -> bool {
-    this != that
-        && this.before.len() == that.before.len()
-        && this.after.len() == that.after.len()
-        && (this.before.overlaps(&that.before) || this.after.overlaps(&that.after))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -289,27 +273,108 @@ fn matching_shift<'a>(
     }
 }
 
-fn continues_previous_run(
-    prev_before: &str,
-    prev_after: &str,
-    before: &str,
-    after: &str,
-    whitespace: Whitespace,
-) -> bool {
-    if prev_before.trim().is_empty() && prev_after.trim().is_empty() {
+fn meets_threshold(candidate: &Move, before: &Text) -> bool {
+    let minimum_nonblank_lines = 3;
+    let minimum_alphanumerics = 20;
+
+    // We can exclude short moves before looking at the text.
+    if candidate.before.len() < minimum_nonblank_lines {
         return false;
     }
 
-    if before.trim().is_empty() && after.trim().is_empty() {
+    let text = before.lines_text(candidate.before);
+
+    let has_enough_lines = text
+        .split_inclusive('\n')
+        .filter(|l| !is_blank(l))
+        .nth((minimum_nonblank_lines - 1) as usize)
+        .is_some();
+    if !has_enough_lines {
         return false;
     }
 
-    let Some(prev_shift) = matching_shift(prev_before, prev_after, None, whitespace) else {
-        return false;
-    };
-    let Some(cur_shift) = matching_shift(before, after, None, whitespace) else {
-        return false;
-    };
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .nth(minimum_alphanumerics - 1)
+        .is_some()
+}
 
-    prev_shift == cur_shift
+fn is_tie(this: &Move, that: &Move) -> bool {
+    this != that
+        && this.before.len() == that.before.len()
+        && this.after.len() == that.after.len()
+        && (this.before.overlaps(&that.before) || this.after.overlaps(&that.after))
+}
+
+impl Move {
+    /// Makes new, smaller moves, that are not covered by the already `kept` move.
+    /// Unfortunately I did not know how to make this any simpler.
+    fn slice_around(&self, kept: &Move) -> Vec<Move> {
+        let taken_before = self.before.intersection(&kept.before).map(|range| Range {
+            start: range.start - self.before.start,
+            end: range.end - self.before.start,
+        });
+
+        split_offsets(self.before.len(), taken_before)
+            .into_iter()
+            .flatten()
+            .map(|offset| self.sub_move_at(offset))
+            .flat_map(|before_trimmed| {
+                let taken_after =
+                    before_trimmed
+                        .after
+                        .intersection(&kept.after)
+                        .map(|range| Range {
+                            start: range.start - before_trimmed.after.start,
+                            end: range.end - before_trimmed.after.start,
+                        });
+
+                split_offsets(before_trimmed.after.len(), taken_after)
+                    .into_iter()
+                    .flatten()
+                    .map(move |offset| before_trimmed.sub_move_at(offset))
+            })
+            .collect()
+    }
+
+    fn sub_move_at(&self, offset: Range<u32>) -> Move {
+        Move {
+            before: LineRange {
+                start: self.before.start + offset.start,
+                end: self.before.start + offset.end,
+            },
+            after: LineRange {
+                start: self.after.start + offset.start,
+                end: self.after.start + offset.end,
+            },
+        }
+    }
+}
+
+/// Takes a length and splits in two based on the exclusion range.
+fn split_offsets(candidate_length: u32, exclude: Option<Range<u32>>) -> [Option<Range<u32>>; 2] {
+    match exclude {
+        None => [
+            Some(Range {
+                start: 0,
+                end: candidate_length,
+            }),
+            None,
+        ],
+        Some(exclude) => {
+            let front = Range {
+                start: 0,
+                end: exclude.start,
+            };
+            let rear = Range {
+                start: exclude.end,
+                end: candidate_length,
+            };
+
+            [
+                (!front.is_empty()).then_some(front),
+                (!rear.is_empty()).then_some(rear),
+            ]
+        }
+    }
 }
