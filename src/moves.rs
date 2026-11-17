@@ -2,12 +2,11 @@ use std::{
     borrow::Cow,
     cmp::{Reverse, min},
     collections::HashMap,
-    iter::zip,
     range::Range,
 };
 
 use crate::{
-    FileLines, LineDiff, LineRange, Move, Options, Text, Whitespace, line_diff::trim_line,
+    FileLines, LineDiff, LineEdit, LineRange, Move, Options, Text, Whitespace, line_diff::trim_line,
 };
 
 pub fn detect_moves(
@@ -21,149 +20,97 @@ pub fn detect_moves(
         "must have same number of file pairs and line diffs"
     );
 
-    let after_texts: Vec<&Text> = files.iter().map(|(_, a)| *a).collect();
-    let after_inverse_index = build_inverse_index(&after_texts, line_diffs, options.whitespace);
+    let search = MoveSearch {
+        files,
+        line_diffs,
+        whitespace: options.whitespace,
+    };
+
+    let after_inverse_index = build_inverse_index(files, line_diffs, options.whitespace);
 
     let mut moves = Vec::new();
 
-    for (file_idx, (file, line_diff)) in zip(files, line_diffs).enumerate() {
-        for (edit_idx, edit) in line_diff.edits.iter().enumerate() {
-            let source_edit_id = EditId { file_idx, edit_idx };
+    for source_line in all_changed_lines(line_diffs, Side::Before) {
+        let (source_text, _) = files[source_line.file];
+        let source_content = source_text.line(source_line.line);
+        let normalized_content = normalize_line(source_content, options.whitespace);
 
-            for before_line in edit.before {
-                let before_line_content = file.0.line(before_line);
-                let normalized_content = normalize_line(before_line_content, options.whitespace);
+        let Some(destinations) = after_inverse_index.get(&normalized_content) else {
+            // No matching after lines found.
+            continue;
+        };
 
-                let Some(matching_after_lines) = after_inverse_index.get(&normalized_content)
-                else {
-                    // No candidates found.
-                    continue;
-                };
-
-                let is_before_start = before_line == edit.before.start;
-
-                for destination_line in matching_after_lines {
-                    // We skip a candidate if it's in the same edit ..
-                    if destination_line.edit == source_edit_id {
-                        continue;
-                    }
-
-                    let destination_edit = line_diffs
-                        .get(destination_line.edit.file_idx)
-                        .expect("the index came from this files list")
-                        .edits
-                        .get(destination_line.edit.edit_idx)
-                        .expect("the index came from this edit list");
-
-                    // .. or if it's the continuation of an existing stored move.
-                    let is_after_start = destination_line.line_idx == destination_edit.after.start;
-                    let destination_text = files[destination_line.edit.file_idx];
-                    if !is_before_start
-                        && !is_after_start
-                        && continues_previous_run(
-                            file.0.line(before_line - 1),
-                            destination_text.1.line(destination_line.line_idx - 1),
-                            file.0.line(before_line),
-                            destination_text.1.line(destination_line.line_idx),
-                            options.whitespace,
-                        )
-                    {
-                        continue;
-                    }
-
-                    let extracted_move = maybe_extract_move(
-                        file.0,
-                        destination_text.1,
-                        LineRange {
-                            start: before_line,
-                            end: edit.before.end,
-                        },
-                        LineRange {
-                            start: destination_line.line_idx,
-                            end: destination_edit.after.end,
-                        },
-                        file_idx,
-                        destination_line.edit.file_idx,
-                        options.whitespace,
-                    );
-
-                    if let Some(detected_move) = extracted_move {
-                        moves.push(detected_move);
-                    }
-                }
+        for destination_line in destinations {
+            if let Some(detected_move) = search.extract_move(&source_line, destination_line) {
+                moves.push(detected_move);
             }
         }
     }
 
-    // Select "survivors".
-    let mut kept: Vec<Move> = Vec::new();
-    while let Some(winner_idx) = moves
-        .iter()
-        .enumerate()
-        .min_by_key(|(_, m)| Reverse(m.before.lines.len()))
-        .map(|(i, _)| i)
-    {
-        let to_keep = moves.remove(winner_idx);
-
-        let any_ties = moves.iter().any(|m| is_tie(m, &to_keep));
-        if any_ties {
-            moves.retain(|m| !is_tie(m, &to_keep));
-            continue;
-        }
-
-        kept.push(to_keep);
-
-        // "Refresh" the remaining moves by slicing "away" the kept move.
-        moves = moves
-            .iter()
-            .flat_map(|m| {
-                let source_before = files[m.before.file].0;
-                m.slice_around(&to_keep)
-                    .into_iter()
-                    .filter(move |candidate| {
-                        candidate == m || meets_threshold(candidate, source_before)
-                    })
-            })
-            .collect();
-    }
-
-    kept.sort_by_key(|m| (m.before.file, m.before.lines.start));
-    kept
+    select_survivors(moves, files)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct EditId {
-    file_idx: usize,
-    edit_idx: usize,
+struct ChangedLine {
+    file: usize,
+    edit: usize,
+    line: u32,
 }
-struct IndexedLine {
-    edit: EditId,
-    line_idx: u32,
+impl ChangedLine {
+    fn same_edit(&self, other: &ChangedLine) -> bool {
+        self.file == other.file && self.edit == other.edit
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Side {
+    Before,
+    After,
+}
+fn all_changed_lines(
+    line_diffs: &[LineDiff],
+    side: Side,
+) -> impl Iterator<Item = ChangedLine> + '_ {
+    line_diffs
+        .iter()
+        .enumerate()
+        .flat_map(move |(file_idx, line_diff)| {
+            line_diff
+                .edits
+                .iter()
+                .enumerate()
+                .flat_map(move |(edit_idx, edit)| {
+                    let line_range = match side {
+                        Side::Before => edit.before,
+                        Side::After => edit.after,
+                    };
+
+                    line_range.into_iter().map(move |line_idx| ChangedLine {
+                        file: file_idx,
+                        edit: edit_idx,
+                        line: line_idx,
+                    })
+                })
+        })
 }
 
 fn build_inverse_index<'a>(
-    texts: &[&Text<'a>],
+    files: &[(&Text<'a>, &Text<'a>)],
     line_diffs: &[LineDiff],
     whitespace: Whitespace,
-) -> HashMap<Cow<'a, str>, Vec<IndexedLine>> {
-    let mut inverse_index: HashMap<Cow<'a, str>, Vec<IndexedLine>> = HashMap::new();
+) -> HashMap<Cow<'a, str>, Vec<ChangedLine>> {
+    let mut inverse_index: HashMap<Cow<'a, str>, Vec<ChangedLine>> = HashMap::new();
 
-    for (file_idx, (text, line_diff)) in zip(texts, line_diffs).enumerate() {
-        for (edit_idx, edit) in line_diff.edits.iter().enumerate() {
-            for line_number in edit.after {
-                let line_content = text.line(line_number);
+    for after_line in all_changed_lines(line_diffs, Side::After) {
+        let (_, after) = files[after_line.file];
+        let line_content = after.line(after_line.line);
 
-                let normalized_content = normalize_line(line_content, whitespace);
+        let normalized_content = normalize_line(line_content, whitespace);
 
-                inverse_index
-                    .entry(normalized_content)
-                    .or_default()
-                    .push(IndexedLine {
-                        edit: EditId { file_idx, edit_idx },
-                        line_idx: line_number,
-                    });
-            }
-        }
+        inverse_index
+            .entry(normalized_content)
+            .or_default()
+            .push(after_line);
     }
 
     inverse_index
@@ -209,57 +156,108 @@ fn continues_previous_run(
     prev_shift == cur_shift
 }
 
-fn maybe_extract_move(
-    before: &Text,
-    after: &Text,
-    before_range: LineRange,
-    after_range: LineRange,
-    before_file_idx: usize,
-    after_file_idx: usize,
+struct MoveSearch<'a> {
+    files: &'a [(&'a Text<'a>, &'a Text<'a>)],
+    line_diffs: &'a [LineDiff],
     whitespace: Whitespace,
-) -> Option<Move> {
+}
+
+impl<'a> MoveSearch<'a> {
+    fn extract_move(&self, source: &ChangedLine, destination: &ChangedLine) -> Option<Move> {
+        // We skip a candidate if it's in the same edit ..
+        if source.same_edit(destination) {
+            return None;
+        }
+
+        let source_edit = self.edit(source);
+        let destination_edit = self.edit(destination);
+
+        // .. or if it's the continuation of an existing stored move.
+        let is_source_start = source.line == source_edit.before.start;
+        let is_destination_start = destination.line == destination_edit.after.start;
+        let (source_text, _) = self.files[source.file];
+        let (_, destination_text) = self.files[destination.file];
+        if !is_source_start
+            && !is_destination_start
+            && continues_previous_run(
+                source_text.line(source.line - 1),
+                destination_text.line(destination.line - 1),
+                source_text.line(source.line),
+                destination_text.line(destination.line),
+                self.whitespace,
+            )
+        {
+            return None;
+        }
+
+        let found_move_length = count_matching_lines(
+            source_text,
+            destination_text,
+            LineRange {
+                start: source.line,
+                end: source_edit.before.end,
+            },
+            LineRange {
+                start: destination.line,
+                end: destination_edit.after.end,
+            },
+            self.whitespace,
+        );
+
+        let candidate_move = Move {
+            before: FileLines {
+                file: source.file,
+                lines: LineRange {
+                    start: source.line,
+                    end: source.line + found_move_length,
+                },
+            },
+            after: FileLines {
+                file: destination.file,
+                lines: LineRange {
+                    start: destination.line,
+                    end: destination.line + found_move_length,
+                },
+            },
+        };
+
+        meets_threshold(&candidate_move, source_text).then_some(candidate_move)
+    }
+
+    fn edit(&self, id: &ChangedLine) -> &LineEdit {
+        &self.line_diffs[id.file].edits[id.edit]
+    }
+}
+
+fn count_matching_lines(
+    source_text: &Text,
+    destination_text: &Text,
+    source_range: LineRange,
+    destination_range: LineRange,
+    whitespace: Whitespace,
+) -> u32 {
     let mut found_move_length = 0u32;
 
-    let limit = min(before_range.len(), after_range.len());
+    let limit = min(source_range.len(), destination_range.len());
 
     let mut indent_shift: Option<IndentShift> = None;
     while found_move_length < limit {
-        let before_line = before.line(before_range.start + found_move_length);
-        let after_line = after.line(after_range.start + found_move_length);
-        if is_blank(before_line) && is_blank(after_line) {
+        let source_line = source_text.line(source_range.start + found_move_length);
+        let destination_line = destination_text.line(destination_range.start + found_move_length);
+        if is_blank(source_line) && is_blank(destination_line) {
             found_move_length += 1;
             continue;
         }
 
-        let Some(shift) = matching_shift(before_line, after_line, indent_shift, whitespace) else {
+        let Some(shift) = matching_shift(source_line, destination_line, indent_shift, whitespace)
+        else {
             break;
         };
         indent_shift = Some(shift);
         found_move_length += 1;
     }
 
-    let candidate_move = Move {
-        before: FileLines {
-            file: before_file_idx,
-            lines: LineRange {
-                start: before_range.start,
-                end: before_range.start + found_move_length,
-            },
-        },
-        after: FileLines {
-            file: after_file_idx,
-            lines: LineRange {
-                start: after_range.start,
-                end: after_range.start + found_move_length,
-            },
-        },
-    };
-
-    if meets_threshold(&candidate_move, before) {
-        Some(candidate_move)
-    } else {
-        None
-    }
+    found_move_length
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -311,7 +309,7 @@ fn matching_shift<'a>(
     }
 }
 
-fn meets_threshold(candidate: &Move, before: &Text) -> bool {
+fn meets_threshold(candidate: &Move, source_text: &Text) -> bool {
     let minimum_nonblank_lines = 3;
     let minimum_alphanumerics = 20;
 
@@ -320,7 +318,7 @@ fn meets_threshold(candidate: &Move, before: &Text) -> bool {
         return false;
     }
 
-    let text = before.lines_text(candidate.before.lines);
+    let text = source_text.lines_text(candidate.before.lines);
 
     let has_enough_lines = text
         .split_inclusive('\n')
@@ -433,4 +431,40 @@ impl FileLines {
             .then_some(self.lines.intersection(&other.lines))
             .flatten()
     }
+}
+
+fn select_survivors(mut moves: Vec<Move>, files: &[(&Text, &Text)]) -> Vec<Move> {
+    let mut kept: Vec<Move> = Vec::new();
+    while let Some(winner_idx) = moves
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, m)| Reverse(m.before.lines.len()))
+        .map(|(i, _)| i)
+    {
+        let to_keep = moves.remove(winner_idx);
+
+        let any_ties = moves.iter().any(|m| is_tie(m, &to_keep));
+        if any_ties {
+            moves.retain(|m| !is_tie(m, &to_keep));
+            continue;
+        }
+
+        kept.push(to_keep);
+
+        // "Refresh" the remaining moves by slicing "away" the kept move.
+        moves = moves
+            .iter()
+            .flat_map(|m| {
+                let (source_text, _) = files[m.before.file];
+                m.slice_around(&to_keep)
+                    .into_iter()
+                    .filter(move |candidate| {
+                        candidate == m || meets_threshold(candidate, source_text)
+                    })
+            })
+            .collect();
+    }
+
+    kept.sort_by_key(|m| (m.before.file, m.before.lines.start));
+    kept
 }

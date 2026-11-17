@@ -18,7 +18,7 @@ pub fn assert_line_diff(before: &str, after: &str, expected: &str, options: Opti
 
 #[track_caller]
 pub fn assert_moves(before: &str, after: &str, expected: &str, options: Options) {
-    assert_moves_across(&[(&before, &after)], expected, options);
+    assert_moves_across(&[(before, after)], expected, options);
 }
 
 #[track_caller]
