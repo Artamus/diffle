@@ -49,7 +49,7 @@ pub fn render_edit_inline(
 
         for piece in content.split_inclusive('\n') {
             let text = piece.strip_suffix('\n');
-            current_row.push_str(&display_text(text.unwrap_or(piece), change, style));
+            current_row.push_str(&display_text(text.unwrap_or(piece), change, style, false));
 
             row_before |= on_before;
             row_after |= on_after;
@@ -129,7 +129,12 @@ fn render_unified_side(spans: &[Span], side: Side, starting_row_num: u32, style:
 
         for piece in content.split_inclusive("\n") {
             let text = piece.strip_suffix('\n');
-            current_row.push_str(&display_text(text.unwrap_or(piece), maybe_change, style));
+            current_row.push_str(&display_text(
+                text.unwrap_or(piece),
+                maybe_change,
+                style,
+                true,
+            ));
 
             if text.is_some() {
                 let (before_line, after_line) = before_after_row_nums(row_num, side);
@@ -138,7 +143,7 @@ fn render_unified_side(spans: &[Span], side: Side, starting_row_num: u32, style:
                     before_line,
                     after_line,
                     RowKind::Changed,
-                    &current_row,
+                    &tint_row(&current_row, style, side),
                     style,
                 ));
 
@@ -155,12 +160,22 @@ fn render_unified_side(spans: &[Span], side: Side, starting_row_num: u32, style:
             before_line,
             after_line,
             RowKind::Changed,
-            &current_row,
+            &tint_row(&current_row, style, side),
             style,
         ));
     }
 
     output_rows
+}
+
+fn tint_row(text: &str, style: Style, side: Side) -> String {
+    match style {
+        Style::Markup => text.to_owned(),
+        Style::Color => match side {
+            Side::Before => format!("\x1b[38;5;1m{text}\x1b[39m"),
+            Side::After => format!("\x1b[38;5;2m{text}\x1b[39m"),
+        },
+    }
 }
 
 fn before_after_row_nums(row_num: u32, side: Side) -> (Option<u32>, Option<u32>) {
@@ -170,10 +185,10 @@ fn before_after_row_nums(row_num: u32, side: Side) -> (Option<u32>, Option<u32>)
     }
 }
 
-fn display_text(text: &str, change: Option<Change>, style: Style) -> String {
+fn display_text(text: &str, change: Option<Change>, style: Style, tinted: bool) -> String {
     match change {
         None => escape(text),
-        Some(change) => highlight(text, change, style),
+        Some(change) => highlight(text, change, style, tinted),
     }
 }
 
@@ -195,17 +210,23 @@ enum Change {
     Added,
 }
 
-fn highlight(text: &str, change: Change, style: Style) -> String {
+fn highlight(text: &str, change: Change, style: Style, tinted: bool) -> String {
     let shown = match text {
         "" => "⏎",
         other => other,
     };
     let shown = escape(shown);
 
-    match (change, style) {
-        (Change::Removed, Style::Markup) => format!("[-{shown}-]"),
-        (Change::Removed, Style::Color) => format!("\x1b[4m\x1b[38;5;1m{shown}\x1b[24m\x1b[39m"),
-        (Change::Added, Style::Markup) => format!("{{+{shown}+}}"),
-        (Change::Added, Style::Color) => format!("\x1b[4m\x1b[38;5;2m{shown}\x1b[24m\x1b[39m"),
+    match (change, style, tinted) {
+        (Change::Removed, Style::Markup, _) => format!("[-{shown}-]"),
+        (Change::Added, Style::Markup, _) => format!("{{+{shown}+}}"),
+        (Change::Removed, Style::Color, true) => format!("\x1b[4m{shown}\x1b[24m"),
+        (Change::Removed, Style::Color, false) => {
+            format!("\x1b[4m\x1b[38;5;1m{shown}\x1b[24m\x1b[39m")
+        }
+        (Change::Added, Style::Color, true) => format!("\x1b[4m{shown}\x1b[24m"),
+        (Change::Added, Style::Color, false) => {
+            format!("\x1b[4m\x1b[38;5;2m{shown}\x1b[24m\x1b[39m")
+        }
     }
 }
