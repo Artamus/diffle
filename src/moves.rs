@@ -50,7 +50,7 @@ pub fn detect_moves(
     select_survivors(moves, files)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ChangedLine {
     file: usize,
     edit: usize,

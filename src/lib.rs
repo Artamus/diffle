@@ -32,7 +32,7 @@ pub fn diff_files(files: &[(&Text, &Text)], options: Options) -> Diff {
     }
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Diff {
     pub files: Vec<FileDiff>,
     pub moves: Vec<Move>,
@@ -48,13 +48,13 @@ pub fn match_lines(before: &Text, after: &Text, options: Options) -> LineDiff {
 /// The edits are sorted and never overlap on either side, outside the edits the
 /// lines pair up 1:1.
 /// Pass to [refine] for word-level changes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineDiff {
     pub edits: Vec<LineEdit>,
 }
 
 /// 0-based indices into the original texts.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineEdit {
     pub before: LineRange,
     pub after: LineRange,
@@ -74,12 +74,12 @@ pub fn detect_moves(
 
 /// A move is a range of lines that moved from one edit to another.
 /// Both sides have equal length, and each lies in a single edit.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Move {
     pub before: FileLines,
     pub after: FileLines,
 }
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FileLines {
     /// Which file the range belongs to (as passed into move detection).
     pub file: usize,
@@ -99,7 +99,7 @@ pub fn refine_with_moves(
     word_diff::refine(before, after, line_diff, moves, file)
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FileDiff {
     pub edits: Vec<Edit>,
 }
@@ -110,14 +110,14 @@ impl FileDiff {
     }
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Edit {
     pub before: LineRange,
     pub after: LineRange,
     pub kind: EditKind,
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum EditKind {
     Refined { segments: Vec<Segment> },
     MovedOut { index: usize }, // lines in `before`
@@ -126,13 +126,13 @@ pub enum EditKind {
 
 /// A maximal run of words with the same type (changed/unchanged) as byte ranges
 /// into the original text.
-#[derive(PartialEq, Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Segment {
     Unchanged { before: ByteRange, after: ByteRange },
     Changed { before: ByteRange, after: ByteRange },
 }
 
-#[derive(PartialEq, Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hunk {
     /// Lines including context.
     pub before: LineRange,
@@ -141,13 +141,13 @@ pub struct Hunk {
     pub edits: Range<usize>,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Options {
     /// Which whitespace differences are taken into account when comparing lines and words.
     pub whitespace: Whitespace,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Whitespace {
     /// Every byte counts.
     #[default]

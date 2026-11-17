@@ -2,7 +2,7 @@
 use std::ops::Index;
 
 /// Half-open, 0-based line indices for the original text.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LineRange {
     pub start: u32,
     pub end: u32,
@@ -53,7 +53,7 @@ impl IntoIterator for LineRange {
 }
 
 /// Half-open, 0-based byte indices into the full original text.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ByteRange {
     pub start: u32,
     pub end: u32,

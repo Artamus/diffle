@@ -47,7 +47,7 @@ pub enum Segment<'a> {
     },
 }
 /// A word level "run" inside an edit block.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug, Clone, Copy)]
 pub enum Span<'a> {
     Unchanged(&'a str),
     Removed(&'a str),
