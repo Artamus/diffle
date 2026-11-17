@@ -2,7 +2,7 @@ use diffle::{
     FileLines, LineDiff, LineEdit, Move, Options, Text, Whitespace, detect_moves, match_lines,
 };
 
-use crate::markup::assert_moves_with;
+use crate::markup::assert_moves;
 
 use indoc::indoc;
 
@@ -36,7 +36,7 @@ fn moved_block_is_marked_on_both_sides() {
     "};
 
     let expected = indoc! {"
-        [>moved one
+        [>0 moved one
         moved two
         moved three
         >]stay one
@@ -44,12 +44,12 @@ fn moved_block_is_marked_on_both_sides() {
         stay three
         stay four
         stay five
-        {<moved one
+        {<0 moved one
         moved two
         moved three
         <}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn only_the_moved_part_of_an_edit_is_marked() {
 
     let expected = indoc! {"
         [-changed old
-        -][>moved one
+        -][>0 moved one
         moved two
         moved three
         >]{+changed new
@@ -132,12 +132,12 @@ fn only_the_moved_part_of_an_edit_is_marked() {
         stay three
         stay four
         stay five
-        {<moved one
+        {<0 moved one
         moved two
         moved three
         <}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn longer_copy_is_chosen_as_the_destination() {
     "};
 
     let expected = indoc! {"
-        [>block one
+        [>0 block one
         block two
         block three
         block four
@@ -181,13 +181,13 @@ fn longer_copy_is_chosen_as_the_destination() {
         {+block one
         block two
         unrelated
-        +}{<block one
+        +}{<0 block one
         block two
         block three
         block four
         <}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -242,7 +242,7 @@ fn equal_sources_are_not_a_move() {
         copy three
         -]"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -297,7 +297,7 @@ fn equal_destinations_are_not_a_move() {
         copy three
         +}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -349,7 +349,7 @@ fn changed_lines_are_not_moves() {
         +}tail
     "};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn block_with_too_few_alphanumerics_is_not_a_move() {
         c
         +}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -425,7 +425,7 @@ fn two_long_lines_are_not_a_move() {
         beeline
         +}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -465,7 +465,7 @@ fn blank_padding_does_not_make_a_short_block_a_move() {
         
         +}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -505,7 +505,7 @@ fn internal_blank_lines_do_not_count_toward_minimum_move_length() {
         thisisanotherlongmovedline
         +}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -532,7 +532,7 @@ fn punctuation_only_lines_count_toward_minimum_move_length() {
         "};
 
     let expected = indoc! {"
-        [>function someFunction() {
+        [>0 function someFunction() {
             return 'a';
         }
         >]stay one
@@ -540,12 +540,12 @@ fn punctuation_only_lines_count_toward_minimum_move_length() {
         stay three
         stay four
         stay five
-        {<function someFunction() {
+        {<0 function someFunction() {
             return 'a';
         }
         <}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -594,12 +594,12 @@ fn move_sharing_its_last_line_with_a_longer_move_keeps_the_rest() {
     "};
 
     let expected = indoc! {"
-        [>beta one
+        [>0 beta one
         beta two
         beta three
         >][-{
         filler
-        -][>{
+        -][>1 {
         alpha one
         alpha two
         alpha three
@@ -614,17 +614,17 @@ fn move_sharing_its_last_line_with_a_longer_move_keeps_the_rest() {
         stay eight
         stay nine
         stay ten
-        {<beta one
+        {<0 beta one
         beta two
         beta three
-        {
+        <}{<1 {
         alpha one
         alpha two
         alpha three
         alpha four
         <}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -673,14 +673,14 @@ fn move_sharing_its_first_line_with_a_longer_move_keeps_the_rest() {
     "};
 
     let expected = indoc! {"
-        [>alpha one
+        [>0 alpha one
         alpha two
         alpha three
         alpha four
         }
         >][-filler
         }
-        -][>beta one
+        -][>1 beta one
         beta two
         beta three
         >]stay one
@@ -693,17 +693,17 @@ fn move_sharing_its_first_line_with_a_longer_move_keeps_the_rest() {
         stay eight
         stay nine
         stay ten
-        {<alpha one
+        {<0 alpha one
         alpha two
         alpha three
         alpha four
         }
-        beta one
+        <}{<1 beta one
         beta two
         beta three
         <}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -730,7 +730,7 @@ fn uniformly_reindented_block_is_a_move() {
     "};
 
     let expected = indoc! {"
-        [>moved one
+        [>0 moved one
         moved two
         moved three
         >]stay one
@@ -738,12 +738,12 @@ fn uniformly_reindented_block_is_a_move() {
         stay three
         stay four
         stay five
-        {<    moved one
+        {<0     moved one
             moved two
             moved three
         <}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -783,7 +783,7 @@ fn unevenly_reindented_block_is_not_a_move() {
             moved three
         +}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -814,7 +814,7 @@ fn blank_lines_do_not_break_a_reindented_move() {
     "};
 
     let expected = indoc! {"
-        [>moved one
+        [>0 moved one
         moved two
 
         moved three
@@ -824,14 +824,14 @@ fn blank_lines_do_not_break_a_reindented_move() {
         stay three
         stay four
         stay five
-        {<    moved one
+        {<0     moved one
             moved two
 
             moved three
             moved four
         <}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -878,7 +878,7 @@ fn realigned_struct_fields_are_not_a_move_in_exact_mode() {
         Phone  string
         +}"};
 
-    assert_moves_with(before, after, expected, Options::default());
+    assert_moves(before, after, expected, Options::default());
 }
 
 #[test]
@@ -909,7 +909,7 @@ fn realigned_struct_fields_are_a_move_when_ignoring_layout() {
     "};
 
     let expected = indoc! {"
-        [>Name string
+        [>0 Name string
         Age int
         Email string
         Phone string
@@ -919,13 +919,13 @@ fn realigned_struct_fields_are_a_move_when_ignoring_layout() {
         stay four
         stay five
         stay six
-        {<Name   string
+        {<0 Name   string
         Age    int
         Email  string
         Phone  string
         <}"};
 
-    assert_moves_with(before, after, expected, OPTIONS_IGNORE_LAYOUT);
+    assert_moves(before, after, expected, OPTIONS_IGNORE_LAYOUT);
 }
 
 #[test]
@@ -952,7 +952,7 @@ fn unevenly_reindented_block_is_a_move_when_ignoring_layout() {
     "};
 
     let expected = indoc! {"
-        [>moved one
+        [>0 moved one
         moved two
         moved three
         >]stay one
@@ -960,10 +960,10 @@ fn unevenly_reindented_block_is_a_move_when_ignoring_layout() {
         stay three
         stay four
         stay five
-        {<    moved one
+        {<0     moved one
                 moved two
             moved three
         <}"};
 
-    assert_moves_with(before, after, expected, OPTIONS_IGNORE_LAYOUT);
+    assert_moves(before, after, expected, OPTIONS_IGNORE_LAYOUT);
 }

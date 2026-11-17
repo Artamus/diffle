@@ -1,7 +1,5 @@
 use diffle::{LineDiff, LineEdit, LineRange, Options, Text, Whitespace, match_lines};
 
-use crate::markup::assert_line_diff_with;
-
 mod markup;
 
 #[test]
@@ -39,6 +37,8 @@ fn deleted_lines_have_empty_after_ranges() {
 }
 
 mod exact {
+    use crate::markup::assert_line_diff;
+
     use super::*;
 
     const OPTIONS_EXACT: Options = Options {
@@ -47,7 +47,7 @@ mod exact {
 
     #[test]
     fn preserves_layout_only_changes() {
-        assert_line_diff_with(
+        assert_line_diff(
             "    let value = 1;  \n",
             "\tlet  value = 1;\n",
             "[-    let value = 1;  \n-]{+\tlet  value = 1;\n+}",
@@ -73,12 +73,13 @@ mod exact {
             "#[test]\nfn rejects_invalid_input() {\n    reject(-1);\n}\n",
         );
 
-        assert_line_diff_with(before, after, expected, OPTIONS_EXACT);
+        assert_line_diff(before, after, expected, OPTIONS_EXACT);
     }
 }
 
 mod ignore_layout {
     use super::*;
+    use crate::markup::assert_line_diff;
 
     const OPTIONS_IGNORE_LAYOUT: diffle::Options = Options {
         whitespace: Whitespace::IgnoreLayout,
@@ -86,7 +87,7 @@ mod ignore_layout {
 
     #[test]
     fn matches_fields_realigned_by_a_longer_field() {
-        assert_line_diff_with(
+        assert_line_diff(
             "type Record struct {\n\tA  int\n\tBB int\n}\n",
             "type Record struct {\n\tA          int\n\tBB         int\n\tLongerName int\n}\n",
             "type Record struct {\n\tA  int\n\tBB int\n{+\tLongerName int\n+}}\n",
@@ -96,7 +97,7 @@ mod ignore_layout {
 
     #[test]
     fn unwraps_a_block_without_editing_its_contents() {
-        assert_line_diff_with(
+        assert_line_diff(
             "head\nif ready {\n    work();\n    done();\n}\ntail\n",
             "head\nwork();\ndone();\ntail\n",
             "head\n[-if ready {\n-]    work();\n    done();\n[-}\n-]tail\n",
@@ -139,12 +140,12 @@ mod ignore_layout {
 
     #[test]
     fn preserves_word_boundaries() {
-        assert_line_diff_with("a b\n", "ab\n", "[-a b\n-]{+ab\n+}", OPTIONS_IGNORE_LAYOUT);
+        assert_line_diff("a b\n", "ab\n", "[-a b\n-]{+ab\n+}", OPTIONS_IGNORE_LAYOUT);
     }
 
     #[test]
     fn preserves_non_ascii_whitespace() {
-        assert_line_diff_with(
+        assert_line_diff(
             "\u{00a0}work();\n",
             "work();\n",
             "[-\u{a0}work();\n-]{+work();\n+}",
@@ -165,7 +166,7 @@ mod ignore_layout {
 
     #[test]
     fn preserves_line_ending_changes() {
-        assert_line_diff_with(
+        assert_line_diff(
             "work();\r\n",
             "work();\n",
             "[-work();\r\n-]{+work();\n+}",
@@ -186,7 +187,7 @@ mod ignore_layout {
 
     #[test]
     fn preserves_a_missing_final_newline() {
-        assert_line_diff_with(
+        assert_line_diff(
             "work();\n",
             "work();",
             "[-work();\n-]{+work();+}",
@@ -212,6 +213,6 @@ mod ignore_layout {
             "#[test]\nfn rejects_invalid_input() {\n    reject(-1);\n}\n",
         );
 
-        assert_line_diff_with(before, after, expected, OPTIONS_IGNORE_LAYOUT);
+        assert_line_diff(before, after, expected, OPTIONS_IGNORE_LAYOUT);
     }
 }
