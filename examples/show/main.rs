@@ -43,7 +43,7 @@ fn main() {
     let rendered = render::render(
         &before_text,
         &after_text,
-        &diff,
+        diff,
         style,
         max_inline_alternations,
     );

@@ -2,11 +2,12 @@ use std::{
     borrow::Cow,
     cmp::{Reverse, min},
     collections::HashMap,
+    iter::zip,
     range::Range,
 };
 
 use crate::{
-    FileLines, LineDiff, LineEdit, LineRange, Move, Options, Text, Whitespace, line_diff::trim_line,
+    FileLines, LineDiff, LineRange, Move, Options, Text, Whitespace, line_diff::trim_line,
 };
 
 pub fn detect_moves(
@@ -14,77 +15,81 @@ pub fn detect_moves(
     line_diffs: &[LineDiff],
     options: Options,
 ) -> Vec<Move> {
-    if files.len() == 1 {
-        detect_moves_internal(files[0].0, files[0].1, &line_diffs[0], options)
-    } else {
-        todo!("multifile API has not been implemented yet")
-    }
-}
+    assert_eq!(
+        files.len(),
+        line_diffs.len(),
+        "must have same number of file pairs and line diffs"
+    );
 
-fn detect_moves_internal(
-    before: &Text,
-    after: &Text,
-    line_diff: &LineDiff,
-    options: Options,
-) -> Vec<Move> {
-    let after_inverse_index = build_inverse_index(after, &line_diff.edits, options.whitespace);
+    let after_texts: Vec<&Text> = files.iter().map(|(_, a)| *a).collect();
+    let after_inverse_index = build_inverse_index(&after_texts, line_diffs, options.whitespace);
 
     let mut moves = Vec::new();
 
-    for (idx, edit) in line_diff.edits.iter().enumerate() {
-        for before_line in edit.before {
-            let before_line_content = before.line(before_line);
-            let normalized_content = normalize_line(before_line_content, options.whitespace);
+    for (file_idx, (file, line_diff)) in zip(files, line_diffs).enumerate() {
+        for (edit_idx, edit) in line_diff.edits.iter().enumerate() {
+            let source_edit_id = EditId { file_idx, edit_idx };
 
-            let Some(matching_after_lines) = after_inverse_index.get(&normalized_content) else {
-                // No candidates found.
-                continue;
-            };
+            for before_line in edit.before {
+                let before_line_content = file.0.line(before_line);
+                let normalized_content = normalize_line(before_line_content, options.whitespace);
 
-            let is_before_start = before_line == edit.before.start;
-
-            for after_line in matching_after_lines {
-                // We skip a candidate if it's in the same edit ..
-                if after_line.edit_index == idx {
+                let Some(matching_after_lines) = after_inverse_index.get(&normalized_content)
+                else {
+                    // No candidates found.
                     continue;
-                }
+                };
 
-                let destination_edit = line_diff
-                    .edits
-                    .get(after_line.edit_index)
-                    .expect("the index came from this edit list");
+                let is_before_start = before_line == edit.before.start;
 
-                // .. or if it's the continuation of an existing stored move.
-                let is_after_start = after_line.line_index == destination_edit.after.start;
-                if !is_before_start
-                    && !is_after_start
-                    && continues_previous_run(
-                        before.line(before_line - 1),
-                        after.line(after_line.line_index - 1),
-                        before.line(before_line),
-                        after.line(after_line.line_index),
+                for destination_line in matching_after_lines {
+                    // We skip a candidate if it's in the same edit ..
+                    if destination_line.edit == source_edit_id {
+                        continue;
+                    }
+
+                    let destination_edit = line_diffs
+                        .get(destination_line.edit.file_idx)
+                        .expect("the index came from this files list")
+                        .edits
+                        .get(destination_line.edit.edit_idx)
+                        .expect("the index came from this edit list");
+
+                    // .. or if it's the continuation of an existing stored move.
+                    let is_after_start = destination_line.line_idx == destination_edit.after.start;
+                    let destination_text = files[destination_line.edit.file_idx];
+                    if !is_before_start
+                        && !is_after_start
+                        && continues_previous_run(
+                            file.0.line(before_line - 1),
+                            destination_text.1.line(destination_line.line_idx - 1),
+                            file.0.line(before_line),
+                            destination_text.1.line(destination_line.line_idx),
+                            options.whitespace,
+                        )
+                    {
+                        continue;
+                    }
+
+                    let extracted_move = maybe_extract_move(
+                        file.0,
+                        destination_text.1,
+                        LineRange {
+                            start: before_line,
+                            end: edit.before.end,
+                        },
+                        LineRange {
+                            start: destination_line.line_idx,
+                            end: destination_edit.after.end,
+                        },
+                        file_idx,
+                        destination_line.edit.file_idx,
                         options.whitespace,
-                    )
-                {
-                    continue;
-                }
+                    );
 
-                let extracted_move = maybe_extract_move(
-                    before,
-                    after,
-                    LineRange {
-                        start: before_line,
-                        end: edit.before.end,
-                    },
-                    LineRange {
-                        start: after_line.line_index,
-                        end: destination_edit.after.end,
-                    },
-                    options.whitespace,
-                );
-
-                if let Some(detected_move) = extracted_move {
-                    moves.push(detected_move);
+                    if let Some(detected_move) = extracted_move {
+                        moves.push(detected_move);
+                    }
                 }
             }
         }
@@ -112,41 +117,52 @@ fn detect_moves_internal(
         moves = moves
             .iter()
             .flat_map(|m| {
+                let source_before = files[m.before.file].0;
                 m.slice_around(&to_keep)
                     .into_iter()
-                    .filter(move |candidate| candidate == m || meets_threshold(candidate, before))
+                    .filter(move |candidate| {
+                        candidate == m || meets_threshold(candidate, source_before)
+                    })
             })
             .collect();
     }
 
-    kept.sort_by_key(|m| m.before.lines.start);
+    kept.sort_by_key(|m| (m.before.file, m.before.lines.start));
     kept
 }
 
-struct IndexedLine {
-    line_index: u32,
-    edit_index: usize,
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct EditId {
+    file_idx: usize,
+    edit_idx: usize,
 }
+struct IndexedLine {
+    edit: EditId,
+    line_idx: u32,
+}
+
 fn build_inverse_index<'a>(
-    text: &Text<'a>,
-    edits: &[LineEdit],
+    texts: &[&Text<'a>],
+    line_diffs: &[LineDiff],
     whitespace: Whitespace,
 ) -> HashMap<Cow<'a, str>, Vec<IndexedLine>> {
     let mut inverse_index: HashMap<Cow<'a, str>, Vec<IndexedLine>> = HashMap::new();
 
-    for (idx, edit) in edits.iter().enumerate() {
-        for line_number in edit.after {
-            let line_content = text.line(line_number);
+    for (file_idx, (text, line_diff)) in zip(texts, line_diffs).enumerate() {
+        for (edit_idx, edit) in line_diff.edits.iter().enumerate() {
+            for line_number in edit.after {
+                let line_content = text.line(line_number);
 
-            let normalized_content = normalize_line(line_content, whitespace);
+                let normalized_content = normalize_line(line_content, whitespace);
 
-            inverse_index
-                .entry(normalized_content)
-                .or_default()
-                .push(IndexedLine {
-                    line_index: line_number,
-                    edit_index: idx,
-                });
+                inverse_index
+                    .entry(normalized_content)
+                    .or_default()
+                    .push(IndexedLine {
+                        edit: EditId { file_idx, edit_idx },
+                        line_idx: line_number,
+                    });
+            }
         }
     }
 
@@ -198,6 +214,8 @@ fn maybe_extract_move(
     after: &Text,
     before_range: LineRange,
     after_range: LineRange,
+    before_file_idx: usize,
+    after_file_idx: usize,
     whitespace: Whitespace,
 ) -> Option<Move> {
     let mut found_move_length = 0u32;
@@ -222,14 +240,14 @@ fn maybe_extract_move(
 
     let candidate_move = Move {
         before: FileLines {
-            file: 0,
+            file: before_file_idx,
             lines: LineRange {
                 start: before_range.start,
                 end: before_range.start + found_move_length,
             },
         },
         after: FileLines {
-            file: 0,
+            file: after_file_idx,
             lines: LineRange {
                 start: after_range.start,
                 end: after_range.start + found_move_length,
@@ -323,36 +341,31 @@ fn is_tie(this: &Move, that: &Move) -> bool {
     this != that
         && this.before.lines.len() == that.before.lines.len()
         && this.after.lines.len() == that.after.lines.len()
-        && (this.before.lines.overlaps(&that.before.lines)
-            || this.after.lines.overlaps(&that.after.lines))
+        && (this.before.overlaps(&that.before) || this.after.overlaps(&that.after))
 }
 
 impl Move {
     /// Makes new, smaller moves, that are not covered by the already `kept` move.
     /// Unfortunately I did not know how to make this any simpler.
     fn slice_around(&self, kept: &Move) -> Vec<Move> {
-        let taken_before = self
-            .before
-            .lines
-            .intersection(&kept.before.lines)
-            .map(|range| Range {
-                start: range.start - self.before.lines.start,
-                end: range.end - self.before.lines.start,
-            });
+        let taken_before = self.before.intersection(&kept.before).map(|range| Range {
+            start: range.start - self.before.lines.start,
+            end: range.end - self.before.lines.start,
+        });
 
         split_offsets(self.before.lines.len(), taken_before)
             .into_iter()
             .flatten()
             .map(|offset| self.sub_move_at(offset))
             .flat_map(|before_trimmed| {
-                let taken_after = before_trimmed
-                    .after
-                    .lines
-                    .intersection(&kept.after.lines)
-                    .map(|range| Range {
-                        start: range.start - before_trimmed.after.lines.start,
-                        end: range.end - before_trimmed.after.lines.start,
-                    });
+                let taken_after =
+                    before_trimmed
+                        .after
+                        .intersection(&kept.after)
+                        .map(|range| Range {
+                            start: range.start - before_trimmed.after.lines.start,
+                            end: range.end - before_trimmed.after.lines.start,
+                        });
 
                 split_offsets(before_trimmed.after.lines.len(), taken_after)
                     .into_iter()
@@ -365,18 +378,18 @@ impl Move {
     fn sub_move_at(&self, offset: Range<u32>) -> Move {
         Move {
             before: FileLines {
-                file: 0,
                 lines: LineRange {
                     start: self.before.lines.start + offset.start,
                     end: self.before.lines.start + offset.end,
                 },
+                ..self.before
             },
             after: FileLines {
-                file: 0,
                 lines: LineRange {
                     start: self.after.lines.start + offset.start,
                     end: self.after.lines.start + offset.end,
                 },
+                ..self.after
             },
         }
     }
@@ -407,5 +420,17 @@ fn split_offsets(candidate_length: u32, exclude: Option<Range<u32>>) -> [Option<
                 (!rear.is_empty()).then_some(rear),
             ]
         }
+    }
+}
+
+impl FileLines {
+    fn overlaps(&self, other: &FileLines) -> bool {
+        self.file == other.file && self.lines.overlaps(&other.lines)
+    }
+
+    fn intersection(&self, other: &FileLines) -> Option<LineRange> {
+        (self.file == other.file)
+            .then_some(self.lines.intersection(&other.lines))
+            .flatten()
     }
 }

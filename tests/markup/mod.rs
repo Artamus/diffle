@@ -45,7 +45,7 @@ pub fn assert_moves_across(files: &[(&str, &str)], expected: &str, options: Opti
 
 #[track_caller]
 pub fn assert_diff(before: &str, after: &str, expected: &str, options: Options) {
-    assert_diff_across(&[(&before, &after)], expected, options);
+    assert_diff_across(&[(before, after)], expected, options);
 }
 
 #[track_caller]

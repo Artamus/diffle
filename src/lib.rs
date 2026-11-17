@@ -28,7 +28,7 @@ pub fn diff_files(files: &[(&Text, &Text)], options: Options) -> Diff {
 
     Diff {
         files: file_diffs,
-        moves: moves,
+        moves,
     }
 }
 
