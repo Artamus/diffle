@@ -1,8 +1,7 @@
 use imara_diff::{Algorithm, Diff, InternedInput, Interner, TokenSource};
 
 use crate::{
-    ByteRange, Edit, EditKind, FileDiff, LineDiff, LineEdit, LineRange, Segment, Text,
-    cleanup_chaff,
+    ByteRange, Edit, EditKind, FileDiff, LineDiff, LineEdit, Segment, Text, cleanup_chaff,
 };
 
 pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
@@ -16,7 +15,18 @@ pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
 }
 
 pub(crate) fn refine_edit(before: &Text, after: &Text, line_edit: &LineEdit) -> Edit {
-    let segments = diff_words(before, line_edit.before, after, line_edit.after);
+    let edit_before = before.lines_text(line_edit.before);
+    let edit_before_range = before.byte_range(line_edit.before);
+
+    let edit_after = after.lines_text(line_edit.after);
+    let edit_after_range = after.byte_range(line_edit.after);
+
+    let segments = diff_words(
+        edit_before,
+        edit_before_range.start,
+        edit_after,
+        edit_after_range.start,
+    );
 
     // Refinements:
     // - diff-match-patch chaff cleanup;
@@ -33,30 +43,19 @@ pub(crate) fn refine_edit(before: &Text, after: &Text, line_edit: &LineEdit) -> 
     }
 }
 
-fn diff_words(
-    before: &Text,
-    before_lines: LineRange,
-    after: &Text,
-    after_lines: LineRange,
+pub(crate) fn diff_words(
+    before_text: &str,
+    before_offset: u32,
+    after_text: &str,
+    after_offset: u32,
 ) -> Vec<Segment> {
-    let edit_before = before.lines_text(before_lines);
-    let edit_after = after.lines_text(after_lines);
-
-    let words = InternedInput::new(Words(edit_before), Words(edit_after));
+    let words = InternedInput::new(Words(before_text), Words(after_text));
     let mut word_diff = Diff::compute(Algorithm::Histogram, &words);
     // Custom heuristics might be useful for something down the line.
     word_diff.postprocess_no_heuristic(&words);
 
-    let before_word_starts = token_starts(
-        &words.before,
-        &words.interner,
-        before.byte_range(before_lines).start,
-    );
-    let after_word_starts = token_starts(
-        &words.after,
-        &words.interner,
-        after.byte_range(after_lines).start,
-    );
+    let before_word_starts = token_starts(&words.before, &words.interner, before_offset);
+    let after_word_starts = token_starts(&words.after, &words.interner, after_offset);
 
     let mut segments = Vec::new();
     let (mut bef, mut aft) = (0, 0);

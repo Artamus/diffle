@@ -423,12 +423,12 @@ fn split_offsets(candidate_length: u32, exclude: Option<Range<u32>>) -> [Option<
 
 impl FileLines {
     fn overlaps(&self, other: &FileLines) -> bool {
-        self.file == other.file && self.lines.overlaps(&other.lines)
+        self.file == other.file && self.lines.overlaps(other.lines)
     }
 
     fn intersection(&self, other: &FileLines) -> Option<LineRange> {
         (self.file == other.file)
-            .then_some(self.lines.intersection(&other.lines))
+            .then_some(self.lines.intersection(other.lines))
             .flatten()
     }
 }

@@ -4,6 +4,8 @@ use crate::{
     Edit, EditKind, FileDiff, LineDiff, LineEdit, LineRange, Move, Text, word_diff::refine_edit,
 };
 
+mod split;
+
 pub fn refine(
     before: &Text,
     after: &Text,
@@ -12,25 +14,25 @@ pub fn refine(
     file: usize,
 ) -> FileDiff {
     let moved_out = {
-        let mut before_moves: Vec<(usize, LineRange)> = moves
+        let mut moved_out: Vec<(usize, LineRange)> = moves
             .iter()
             .enumerate()
             .filter(|(_, m)| m.before.file == file)
             .map(|(idx, m)| (idx, m.before.lines))
             .collect();
-        before_moves.sort_by_key(|(_, m)| m.start);
-        before_moves
+        moved_out.sort_by_key(|(_, m)| m.start);
+        moved_out
     };
 
     let moved_in = {
-        let mut after_moves: Vec<(usize, LineRange)> = moves
+        let mut moved_in: Vec<(usize, LineRange)> = moves
             .iter()
             .enumerate()
             .filter(|(_, m)| m.after.file == file)
             .map(|(idx, m)| (idx, m.after.lines))
             .collect();
-        after_moves.sort_by_key(|(_, m)| m.start);
-        after_moves
+        moved_in.sort_by_key(|(_, m)| m.start);
+        moved_in
     };
 
     let edits = line_diff
@@ -39,17 +41,18 @@ pub fn refine(
         .flat_map(|line_edit| {
             let edit_moved_out: Vec<&(usize, LineRange)> = moved_out
                 .iter()
-                .filter(|(_, lines)| lines.overlaps(&line_edit.before))
+                .filter(|(_, lines)| lines.overlaps(line_edit.before))
                 .collect();
             let unmoved_before = subtract(line_edit.before, edit_moved_out.iter().map(|(_, m)| *m));
 
             let edit_moved_in: Vec<&(usize, LineRange)> = moved_in
                 .iter()
-                .filter(|(_, lines)| lines.overlaps(&line_edit.after))
+                .filter(|(_, lines)| lines.overlaps(line_edit.after))
                 .collect();
             let unmoved_after = subtract(line_edit.after, edit_moved_in.iter().map(|(_, m)| *m));
 
-            let pairs = pair_in_order(line_edit, &unmoved_before, &unmoved_after);
+            let pairs =
+                pair_unmoved_edits(before, &unmoved_before, after, &unmoved_after, line_edit);
 
             let refined = pairs
                 .iter()
@@ -68,21 +71,52 @@ pub fn refine(
 /// must lie inside the checked line range.
 fn subtract(lines: LineRange, claimed: impl IntoIterator<Item = LineRange>) -> Vec<LineRange> {
     let mut ranges = Vec::new();
-    let mut piece_start = lines.start;
+    let mut unmoved_start = lines.start;
     for claim in claimed {
         ranges.push(LineRange {
-            start: piece_start,
+            start: unmoved_start,
             end: claim.start,
         });
 
-        piece_start = claim.end;
+        unmoved_start = claim.end;
     }
     ranges.push(LineRange {
-        start: piece_start,
+        start: unmoved_start,
         end: lines.end,
     });
 
     ranges.into_iter().filter(|r| !r.is_empty()).collect()
+}
+
+fn pair_unmoved_edits(
+    before: &Text,
+    unmoved_before: &[LineRange],
+    after: &Text,
+    unmoved_after: &[LineRange],
+    line_edit: &LineEdit,
+) -> Vec<LineEdit> {
+    if unmoved_before.len() > 1 && unmoved_after.len() == 1 {
+        // Special case the many-to-one unmoved edits ..
+        split::match_ranges(before, after, unmoved_before, unmoved_after[0])
+            .into_iter()
+            .map(|(multi_range, split_single_range)| LineEdit {
+                before: multi_range,
+                after: split_single_range,
+            })
+            .collect()
+    } else if unmoved_before.len() == 1 && unmoved_after.len() > 1 {
+        // .. and the one-to-many unmoved edits ..
+        split::match_ranges(after, before, unmoved_after, unmoved_before[0])
+            .into_iter()
+            .map(|(multi_range, split_single_range)| LineEdit {
+                before: split_single_range,
+                after: multi_range,
+            })
+            .collect()
+    } else {
+        // .. while using the simplest pairing algorithm for most cases.
+        pair_in_order(line_edit, unmoved_before, unmoved_after)
+    }
 }
 
 /// Combines unmoved edits pairwise. An unmoved edit on one side that does not
@@ -95,38 +129,25 @@ fn pair_in_order(
 ) -> Vec<LineEdit> {
     let before_end = unmoved_before
         .last()
-        .map_or(line_edit.before.start, |piece| piece.end);
+        .map_or(line_edit.before.start, |unmoved| unmoved.end);
+    let empty_before: LineRange = (before_end..before_end).into();
 
     let after_end = unmoved_after
         .last()
-        .map_or(line_edit.after.start, |piece| piece.end);
+        .map_or(line_edit.after.start, |unmoved| unmoved.end);
+    let empty_after: LineRange = (after_end..after_end).into();
 
     let pair_count = max(unmoved_before.len(), unmoved_after.len());
     let mut line_edits: Vec<LineEdit> = Vec::new();
 
     for idx in 0..pair_count {
-        let before_edit_part = unmoved_before.get(idx);
-        let after_edit_part = unmoved_after.get(idx);
+        let before = unmoved_before.get(idx).unwrap_or(&empty_before);
+        let after = unmoved_after.get(idx).unwrap_or(&empty_after);
 
-        let pair = match (before_edit_part, after_edit_part) {
-            (None, None) => unreachable!(
-                "index is below the length of longer list, so at least one side has a piece"
-            ),
-            (Some(before_piece), Some(after_piece)) => LineEdit {
-                before: *before_piece,
-                after: *after_piece,
-            },
-            (None, Some(after_piece)) => LineEdit {
-                before: (before_end..before_end).into(),
-                after: *after_piece,
-            },
-            (Some(before_piece), None) => LineEdit {
-                before: *before_piece,
-                after: (after_end..after_end).into(),
-            },
-        };
-
-        line_edits.push(pair);
+        line_edits.push(LineEdit {
+            before: *before,
+            after: *after,
+        });
     }
 
     line_edits

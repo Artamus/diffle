@@ -17,14 +17,14 @@ impl LineRange {
         self.len() == 0
     }
 
-    pub fn overlaps(&self, other: &LineRange) -> bool {
+    pub fn overlaps(&self, other: LineRange) -> bool {
         if self.is_empty() || other.is_empty() {
             return false;
         }
         self.start < other.end && other.start < self.end
     }
 
-    pub fn intersection(&self, other: &LineRange) -> Option<LineRange> {
+    pub fn intersection(&self, other: LineRange) -> Option<LineRange> {
         let start = self.start.max(other.start);
         let end = self.end.min(other.end);
 
