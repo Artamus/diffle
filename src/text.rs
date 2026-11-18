@@ -31,7 +31,7 @@ impl<'a> Text<'a> {
 
     /// Converts a line range of the text into the byte range into the original string reference.
     /// # Panics
-    /// Panics if either end of the range ends past [Self::line_count()].
+    /// Panics if either end of the range ends past [`Self::line_count()`].
     pub fn byte_range(&self, line_range: LineRange) -> ByteRange {
         ByteRange {
             start: self.line_starts[line_range.start as usize],
@@ -41,7 +41,7 @@ impl<'a> Text<'a> {
 
     /// Returns a specific line of text.
     /// # Panics
-    /// Panics if the index is not less than [Self::line_count()].
+    /// Panics if the index is not less than [`Self::line_count()`].
     pub fn line(&self, index: u32) -> &'a str {
         let range = self.byte_range((index..(index + 1)).into());
 
@@ -50,7 +50,7 @@ impl<'a> Text<'a> {
 
     /// Returns a range of lines of text.
     /// # Panics
-    /// Panics if either end of the range ends past [Self::line_count()]
+    /// Panics if either end of the range ends past [`Self::line_count()`]
     /// or the range is inverted.
     pub fn lines_text(&self, line_range: LineRange) -> &'a str {
         let byte_range = self.byte_range(line_range);

@@ -39,7 +39,7 @@ pub struct Diff {
     pub moves: Vec<Move>,
 }
 
-/// Matches the lines of `before` and `after` and returns what changed ([LineDiff]).
+/// Matches the lines of `before` and `after` and returns what changed ([`LineDiff`]).
 pub fn match_lines(before: &Text, after: &Text, options: Options) -> LineDiff {
     line_diff::match_lines(before, after, options)
 }
@@ -48,7 +48,7 @@ pub fn match_lines(before: &Text, after: &Text, options: Options) -> LineDiff {
 /// Can also be considered an "alignment" between the two texts.
 /// The edits are sorted and never overlap on either side, outside the edits the
 /// lines pair up 1:1.
-/// Pass to [refine] for word-level changes.
+/// Pass to [`refine`] for word-level changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineDiff {
     pub edits: Vec<LineEdit>,
@@ -87,16 +87,16 @@ pub struct FileLines {
     pub lines: LineRange,
 }
 
-/// Turn each line edit of the [LineDiff] into word-level changes.
-/// Produces one [Edit] per [LineEdit].
+/// Turn each line edit of the [`LineDiff`] into word-level changes.
+/// Produces one [`Edit`] per [`LineEdit`].
 pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
     word_diff::refine(before, after, line_diff)
 }
-/// Similar to [refine], but moved lines become [EditKind::MovedOut] or [EditKind::MovedIn]
-/// blocks in the output and only the rest is refined.
+/// Similar to [`refine`], but moved lines become [`EditKind::MovedOut`] or
+/// [`EditKind::MovedIn`] blocks in the output and only the rest is refined.
 /// `moves` must be the full table from move detection, in order to be able to
 /// refer back to move indices. `file` is this file's position in the slice passed
-/// to [detect_moves]. Result is the same as [refine] if no move touches the file.
+/// to [`detect_moves`]. Result is the same as [`refine`] if no move touches the file.
 pub fn refine_with_moves(
     before: &Text,
     after: &Text,
