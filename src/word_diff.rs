@@ -1,40 +1,39 @@
 use imara_diff::{Algorithm, Diff, InternedInput, Interner, TokenSource};
 
-use crate::{ByteRange, Edit, FileDiff, LineDiff, LineRange, Move, Segment, Text, cleanup_chaff};
+use crate::{
+    ByteRange, Edit, EditKind, FileDiff, LineDiff, LineEdit, LineRange, Segment, Text,
+    cleanup_chaff,
+};
 
-pub fn refine(
-    before: &Text,
-    after: &Text,
-    line_diff: &LineDiff,
-    _moves: &[Move],
-    _file: usize,
-) -> FileDiff {
+pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
     let edits = line_diff
         .edits
         .iter()
-        .map(|edit| {
-            let segments = refine_edit(before, edit.before, after, edit.after);
-
-            // Refinements:
-            // - diff-match-patch chaff cleanup;
-            // - TODO "overlap extraction" from diff-match-patch;
-            // - TODO jj's "word-anchored refinement".
-            let cleaned_segments = cleanup_chaff::cleanup_chaff(before, segments);
-
-            Edit {
-                before: edit.before,
-                after: edit.after,
-                kind: crate::EditKind::Refined {
-                    segments: cleaned_segments,
-                },
-            }
-        })
+        .map(|edit| refine_edit(before, after, edit))
         .collect();
 
     FileDiff { edits }
 }
 
-fn refine_edit(
+pub(crate) fn refine_edit(before: &Text, after: &Text, line_edit: &LineEdit) -> Edit {
+    let segments = diff_words(before, line_edit.before, after, line_edit.after);
+
+    // Refinements:
+    // - diff-match-patch chaff cleanup;
+    // - TODO "overlap extraction" from diff-match-patch;
+    // - TODO jj's "word-anchored refinement".
+    let cleaned_segments = cleanup_chaff::cleanup_chaff(before, segments);
+
+    Edit {
+        before: line_edit.before,
+        after: line_edit.after,
+        kind: EditKind::Refined {
+            segments: cleaned_segments,
+        },
+    }
+}
+
+fn diff_words(
     before: &Text,
     before_lines: LineRange,
     after: &Text,

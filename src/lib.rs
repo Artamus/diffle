@@ -1,12 +1,13 @@
 use std::{iter::zip, range::Range};
 
 mod cleanup_chaff;
+mod detect_moves;
 mod hunks;
 mod line_diff;
-mod moves;
 mod range;
 mod text;
 mod word_diff;
+mod word_diff_moves;
 
 pub use range::{ByteRange, LineRange};
 pub use text::Text;
@@ -69,7 +70,7 @@ pub fn detect_moves(
     line_diffs: &[LineDiff],
     options: Options,
 ) -> Vec<Move> {
-    moves::detect_moves(files, line_diffs, options)
+    detect_moves::detect_moves(files, line_diffs, options)
 }
 
 /// A move is a range of lines that moved from one edit to another.
@@ -86,9 +87,16 @@ pub struct FileLines {
     pub lines: LineRange,
 }
 
+/// Turn each line edit of the [LineDiff] into word-level changes.
+/// Produces one [Edit] per [LineEdit].
 pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
-    word_diff::refine(before, after, line_diff, &[], 0)
+    word_diff::refine(before, after, line_diff)
 }
+/// Similar to [refine], but moved lines become [EditKind::MovedOut] or [EditKind::MovedIn]
+/// blocks in the output and only the rest is refined.
+/// `moves` must be the full table from move detection, in order to be able to
+/// refer back to move indices. `file` is this file's position in the slice passed
+/// to [detect_moves]. Result is the same as [refine] if no move touches the file.
 pub fn refine_with_moves(
     before: &Text,
     after: &Text,
@@ -96,7 +104,7 @@ pub fn refine_with_moves(
     moves: &[Move],
     file: usize,
 ) -> FileDiff {
-    word_diff::refine(before, after, line_diff, moves, file)
+    word_diff_moves::refine(before, after, line_diff, moves, file)
 }
 
 #[derive(Debug, Clone, PartialEq)]

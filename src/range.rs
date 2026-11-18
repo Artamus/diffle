@@ -18,6 +18,9 @@ impl LineRange {
     }
 
     pub fn overlaps(&self, other: &LineRange) -> bool {
+        if self.is_empty() || other.is_empty() {
+            return false;
+        }
         self.start < other.end && other.start < self.end
     }
 
