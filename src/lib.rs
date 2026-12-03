@@ -165,14 +165,19 @@ pub enum Whitespace {
     IgnoreLayout,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Annotation {
+    Line(u32),
+    LineRange(LineRange),
+}
 /// Compute the destination lines in the after text for every annotation in the before text.
 /// Annotations must be sorted in nondecreasing order and output will be in input order.
 /// Experimental and will change to include moves and line ranges.
 pub fn reanchor_annotations(
     before: &Text,
     after: &Text,
-    annotations: &[u32],
+    annotations: &[Annotation],
     options: Options,
-) -> Vec<Option<u32>> {
+) -> Vec<Option<Annotation>> {
     reanchor_annotations::reanchor(before, after, annotations, options)
 }

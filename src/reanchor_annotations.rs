@@ -1,65 +1,156 @@
-use crate::{Options, Text, line_diff};
+use std::cmp::min;
+
+use crate::{
+    Annotation::{self},
+    LineEdit, LineRange, Options, Text, line_diff,
+};
 
 pub fn reanchor(
     before: &Text,
     after: &Text,
-    annotations: &[u32],
+    annotations: &[Annotation],
     options: Options,
-) -> Vec<Option<u32>> {
+) -> Vec<Option<Annotation>> {
     let line_diff = line_diff::match_lines(before, after, options);
 
-    let mut reanchored_annotations: Vec<Option<u32>> = Vec::new();
+    let mut reanchored_annotations: Vec<Option<Annotation>> = Vec::new();
 
     let mut before_start = 0;
     let mut after_start = 0;
-    let mut annotation_idx = 0;
-
-    for edit in line_diff.edits {
-        // Annotations before the current edit can simply be remapped.
-        while let Some(before_line) = annotations.get(annotation_idx) {
-            if before_line >= &edit.before.start {
-                break;
-            }
-
-            let after_line = after_start + (before_line - before_start);
-            reanchored_annotations.push(Some(after_line));
-
-            annotation_idx += 1;
-        }
-
-        // Then any annotations falling inside the edit.
-        while let Some(before_line) = annotations.get(annotation_idx) {
-            if before_line >= &edit.before.end {
-                break;
-            }
-
-            // Remap from before to after to the same relative lines.
-            let after_line = edit.after.start + (before_line - edit.before.start);
-            let after_line = if after_line < edit.after.end {
-                Some(after_line)
-            } else {
-                None
-            };
-            reanchored_annotations.push(after_line);
-
-            annotation_idx += 1;
-        }
-
-        before_start = edit.before.end;
-        after_start = edit.after.end;
-    }
-
-    // Annotations after the last edit also get remapped.
-    for before_line in &annotations[annotation_idx..] {
-        let after_line = after_start + (before_line - before_start);
-
-        let after_line = if after_line < after.line_count() {
-            Some(after_line)
-        } else {
-            None
+    let mut edit_idx = 0;
+    for annotation in annotations {
+        // Skip all edits that end before the current annotation even starts.
+        let annotation_start = match annotation {
+            Annotation::Line(line) => *line,
+            Annotation::LineRange(line_range) => line_range.start,
         };
-        reanchored_annotations.push(after_line);
+        while let Some(edit) = line_diff.edits.get(edit_idx)
+            && edit.before.end <= annotation_start
+        {
+            before_start = edit.before.end;
+            after_start = edit.after.end;
+            edit_idx += 1;
+        }
+
+        match annotation {
+            Annotation::Line(line) => {
+                let current_edit = line_diff.edits.get(edit_idx);
+                let after_line = reanchor_line(
+                    *line,
+                    current_edit,
+                    before_start,
+                    after_start,
+                    after.line_count(),
+                );
+                reanchored_annotations.push(after_line.map(Annotation::Line));
+            }
+            Annotation::LineRange(line_range) => {
+                let annotation_after = reanchor_range(
+                    *line_range,
+                    &line_diff.edits[edit_idx..],
+                    before_start,
+                    after_start,
+                    before.line_count(),
+                );
+                reanchored_annotations.push(annotation_after.map(Annotation::LineRange));
+            }
+        }
     }
 
     reanchored_annotations
+}
+
+fn reanchor_line(
+    line: u32,
+    edit: Option<&LineEdit>,
+    before_start: u32,
+    after_start: u32,
+    after_line_count: u32,
+) -> Option<u32> {
+    let after_end = match edit {
+        // As we've already filtered out the edits that _end_ before the line,
+        // this edit must overlap with it.
+        Some(edit) if edit.before.start <= line => edit.after.end,
+        // Either there are no more edits or they come after our line,
+        // so we just cap to the text itself.
+        _ => after_line_count,
+    };
+
+    let after_line = after_line_of(line, before_start, after_start);
+    (after_line < after_end).then_some(after_line)
+}
+
+fn reanchor_range(
+    range: LineRange,
+    edits: &[LineEdit],
+    before_start: u32,
+    after_start: u32,
+    before_line_count: u32,
+) -> Option<LineRange> {
+    let mut annotation_after: Option<LineRange> = None;
+
+    let mut local_before_start = before_start;
+    let mut local_after_start = after_start;
+
+    for edit in edits {
+        if edit.before.start >= range.end {
+            // We've exhausted the relevant edits.
+            break;
+        }
+
+        // The pre-edit context candidate starts from the point we have already successfully
+        // mapped to (on the before side), so instead of starting with the annotation
+        // itself, we start with the local before-side checkpoint.
+        let context_cand = LineRange {
+            start: local_before_start,
+            end: edit.before.start,
+        };
+        if let Some(context_before) = range.intersection(context_cand) {
+            // If the candidate is part of the annotation range, we "collect" it.
+            let context_after =
+                after_range_of(context_before, local_before_start, local_after_start);
+
+            let accumulated = annotation_after.get_or_insert(context_after);
+            accumulated.end = context_after.end;
+        }
+
+        // Edit itself.
+        if let Some(edit_before) = range.intersection(edit.before) {
+            let mut edit_after = after_range_of(edit_before, edit.before.start, edit.after.start);
+            edit_after.end = min(edit_after.end, edit.after.end);
+
+            if edit_after.start < edit_after.end {
+                let accumulated = annotation_after.get_or_insert(edit_after);
+                accumulated.end = edit_after.end;
+            }
+        }
+
+        local_before_start = edit.before.end;
+        local_after_start = edit.after.end;
+    }
+
+    // The post-edit context candidate checks the last remaining context after edits.
+    let context_cand = LineRange {
+        start: local_before_start,
+        end: before_line_count,
+    };
+    if let Some(context_before) = range.intersection(context_cand) {
+        let context_after = after_range_of(context_before, local_before_start, local_after_start);
+
+        let accumulated = annotation_after.get_or_insert(context_after);
+        accumulated.end = context_after.end;
+    }
+
+    annotation_after
+}
+
+fn after_line_of(line: u32, before_start: u32, after_start: u32) -> u32 {
+    after_start + (line - before_start)
+}
+
+fn after_range_of(before_range: LineRange, before_start: u32, after_start: u32) -> LineRange {
+    LineRange {
+        start: after_line_of(before_range.start, before_start, after_start),
+        end: after_line_of(before_range.end, before_start, after_start),
+    }
 }
