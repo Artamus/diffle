@@ -2,7 +2,7 @@ use std::cmp::min;
 
 use crate::{
     Annotation, FileAnnotation, LineDiff, LineRange, Move, Text,
-    reanchor_annotations::{after_line_of, after_range_of, reanchor_line, reanchor_range},
+    reanchor_annotations::{after_line_of, after_range_of, reanchor_annotation},
 };
 
 pub fn reanchor(
@@ -72,30 +72,14 @@ pub fn reanchor(
                 })
             }
             _ => {
-                let annotation_after = match annotation {
-                    Annotation::Line(line) => {
-                        let current_edit = line_diff.edits.get(edit_idx);
-                        let after_line = reanchor_line(
-                            *line,
-                            current_edit,
-                            before_start,
-                            after_start,
-                            after.line_count(),
-                        );
-                        after_line.map(Annotation::Line)
-                    }
-                    Annotation::LineRange(line_range) => {
-                        let after_range = reanchor_range(
-                            *line_range,
-                            &line_diff.edits[edit_idx..],
-                            before_start,
-                            after_start,
-                            before.line_count(),
-                        );
-
-                        after_range.map(Annotation::LineRange)
-                    }
-                };
+                let annotation_after = reanchor_annotation(
+                    *annotation,
+                    &line_diff.edits[edit_idx..],
+                    before_start,
+                    after_start,
+                    before.line_count(),
+                    after.line_count(),
+                );
 
                 annotation_after.map(|annotation| FileAnnotation { file, annotation })
             }

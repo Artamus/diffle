@@ -30,35 +30,54 @@ pub fn reanchor(
             edit_idx += 1;
         }
 
-        match annotation {
-            Annotation::Line(line) => {
-                let current_edit = line_diff.edits.get(edit_idx);
-                let after_line = reanchor_line(
-                    *line,
-                    current_edit,
-                    before_start,
-                    after_start,
-                    after.line_count(),
-                );
-                reanchored_annotations.push(after_line.map(Annotation::Line));
-            }
-            Annotation::LineRange(line_range) => {
-                let annotation_after = reanchor_range(
-                    *line_range,
-                    &line_diff.edits[edit_idx..],
-                    before_start,
-                    after_start,
-                    before.line_count(),
-                );
-                reanchored_annotations.push(annotation_after.map(Annotation::LineRange));
-            }
-        }
+        let annotation_after = reanchor_annotation(
+            *annotation,
+            &line_diff.edits[edit_idx..],
+            before_start,
+            after_start,
+            before.line_count(),
+            after.line_count(),
+        );
+        reanchored_annotations.push(annotation_after);
     }
 
     reanchored_annotations
 }
 
-pub fn reanchor_line(
+pub(super) fn reanchor_annotation(
+    annotation: Annotation,
+    edits: &[LineEdit],
+    before_start: u32,
+    after_start: u32,
+    before_line_count: u32,
+    after_line_count: u32,
+) -> Option<Annotation> {
+    match annotation {
+        Annotation::Line(line) => {
+            let current_edit = edits.first();
+            let after_line = reanchor_line(
+                line,
+                current_edit,
+                before_start,
+                after_start,
+                after_line_count,
+            );
+            after_line.map(Annotation::Line)
+        }
+        Annotation::LineRange(line_range) => {
+            let annotation_after = reanchor_range(
+                line_range,
+                &edits,
+                before_start,
+                after_start,
+                before_line_count,
+            );
+            annotation_after.map(Annotation::LineRange)
+        }
+    }
+}
+
+fn reanchor_line(
     line: u32,
     edit: Option<&LineEdit>,
     before_start: u32,
@@ -78,7 +97,7 @@ pub fn reanchor_line(
     (after_line < after_end).then_some(after_line)
 }
 
-pub fn reanchor_range(
+fn reanchor_range(
     range: LineRange,
     edits: &[LineEdit],
     before_start: u32,
@@ -142,11 +161,15 @@ pub fn reanchor_range(
     annotation_after
 }
 
-pub fn after_line_of(line: u32, before_start: u32, after_start: u32) -> u32 {
+pub(super) fn after_line_of(line: u32, before_start: u32, after_start: u32) -> u32 {
     after_start + (line - before_start)
 }
 
-pub fn after_range_of(before_range: LineRange, before_start: u32, after_start: u32) -> LineRange {
+pub(super) fn after_range_of(
+    before_range: LineRange,
+    before_start: u32,
+    after_start: u32,
+) -> LineRange {
     LineRange {
         start: after_line_of(before_range.start, before_start, after_start),
         end: after_line_of(before_range.end, before_start, after_start),
