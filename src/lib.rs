@@ -6,6 +6,7 @@ mod hunks;
 mod line_diff;
 mod range;
 mod reanchor_annotations;
+mod reanchor_annotations_moves;
 mod text;
 mod word_diff;
 mod word_diff_moves;
@@ -177,7 +178,23 @@ pub fn reanchor_annotations(
     before: &Text,
     after: &Text,
     annotations: &[Annotation],
-    options: Options,
+    line_diff: &LineDiff,
 ) -> Vec<Option<Annotation>> {
-    reanchor_annotations::reanchor(before, after, annotations, options)
+    reanchor_annotations::reanchor(before, after, annotations, line_diff)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FileAnnotation {
+    pub file: usize,
+    pub annotation: Annotation,
+}
+pub fn reanchor_annotations_with_moves(
+    before: &Text,
+    after: &Text,
+    annotations: &[Annotation],
+    line_diff: &LineDiff,
+    moves: &[Move],
+    file: usize,
+) -> Vec<Option<FileAnnotation>> {
+    reanchor_annotations_moves::reanchor(before, after, annotations, line_diff, moves, file)
 }

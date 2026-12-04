@@ -2,17 +2,15 @@ use std::cmp::min;
 
 use crate::{
     Annotation::{self},
-    LineEdit, LineRange, Options, Text, line_diff,
+    LineDiff, LineEdit, LineRange, Text,
 };
 
 pub fn reanchor(
     before: &Text,
     after: &Text,
     annotations: &[Annotation],
-    options: Options,
+    line_diff: &LineDiff,
 ) -> Vec<Option<Annotation>> {
-    let line_diff = line_diff::match_lines(before, after, options);
-
     let mut reanchored_annotations: Vec<Option<Annotation>> = Vec::new();
 
     let mut before_start = 0;
@@ -60,7 +58,7 @@ pub fn reanchor(
     reanchored_annotations
 }
 
-fn reanchor_line(
+pub fn reanchor_line(
     line: u32,
     edit: Option<&LineEdit>,
     before_start: u32,
@@ -80,7 +78,7 @@ fn reanchor_line(
     (after_line < after_end).then_some(after_line)
 }
 
-fn reanchor_range(
+pub fn reanchor_range(
     range: LineRange,
     edits: &[LineEdit],
     before_start: u32,
@@ -144,11 +142,11 @@ fn reanchor_range(
     annotation_after
 }
 
-fn after_line_of(line: u32, before_start: u32, after_start: u32) -> u32 {
+pub fn after_line_of(line: u32, before_start: u32, after_start: u32) -> u32 {
     after_start + (line - before_start)
 }
 
-fn after_range_of(before_range: LineRange, before_start: u32, after_start: u32) -> LineRange {
+pub fn after_range_of(before_range: LineRange, before_start: u32, after_start: u32) -> LineRange {
     LineRange {
         start: after_line_of(before_range.start, before_start, after_start),
         end: after_line_of(before_range.end, before_start, after_start),

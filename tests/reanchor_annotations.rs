@@ -1,4 +1,4 @@
-use diffle::{Annotation, Options, Text, reanchor_annotations};
+use diffle::{Annotation, Options, Text, match_lines, reanchor_annotations};
 
 mod line {
     use super::*;
@@ -12,8 +12,8 @@ mod line {
             .map(|l| Annotation::Line(l))
             .collect::<Vec<Annotation>>();
 
-        let after_annotations =
-            reanchor_annotations(&before, &after, &annotations, Options::default());
+        let line_diff = match_lines(&before, &after, Options::default());
+        let after_annotations = reanchor_annotations(&before, &after, &annotations, &line_diff);
 
         assert_eq!(
             after_annotations,
@@ -35,8 +35,8 @@ mod line {
             .map(|l| Annotation::Line(l))
             .collect::<Vec<Annotation>>();
 
-        let after_annotations =
-            reanchor_annotations(&before, &after, &annotations, Options::default());
+        let line_diff = match_lines(&before, &after, Options::default());
+        let after_annotations = reanchor_annotations(&before, &after, &annotations, &line_diff);
 
         assert_eq!(
             after_annotations,
@@ -53,8 +53,8 @@ mod line {
             .map(|l| Annotation::Line(l))
             .collect::<Vec<Annotation>>();
 
-        let after_annotations =
-            reanchor_annotations(&before, &after, &annotations, Options::default());
+        let line_diff = match_lines(&before, &after, Options::default());
+        let after_annotations = reanchor_annotations(&before, &after, &annotations, &line_diff);
 
         assert_eq!(
             after_annotations,
@@ -71,8 +71,8 @@ mod line {
             .map(|l| Annotation::Line(l))
             .collect::<Vec<Annotation>>();
 
-        let after_annotations =
-            reanchor_annotations(&before, &after, &annotations, Options::default());
+        let line_diff = match_lines(&before, &after, Options::default());
+        let after_annotations = reanchor_annotations(&before, &after, &annotations, &line_diff);
 
         assert_eq!(
             after_annotations,
@@ -94,8 +94,9 @@ mod line_range {
         let unchanged = Text::new("head\nbody\ntail\n");
         let annotations = vec![Annotation::LineRange((0..2).into())];
 
+        let line_diff = match_lines(&unchanged, &unchanged, Options::default());
         let after_annotations =
-            reanchor_annotations(&unchanged, &unchanged, &annotations, Options::default());
+            reanchor_annotations(&unchanged, &unchanged, &annotations, &line_diff);
 
         assert_eq!(
             after_annotations,
@@ -109,8 +110,8 @@ mod line_range {
         let after = Text::new("head\nbody 1\nbody 2\ntail\n");
         let annotations = vec![Annotation::LineRange((1..3).into())];
 
-        let after_annotations =
-            reanchor_annotations(&before, &after, &annotations, Options::default());
+        let line_diff = match_lines(&before, &after, Options::default());
+        let after_annotations = reanchor_annotations(&before, &after, &annotations, &line_diff);
 
         assert_eq!(
             after_annotations,
@@ -124,8 +125,8 @@ mod line_range {
         let after = Text::new("head\nbody 1\ntail\n");
         let annotations = vec![Annotation::LineRange((1..3).into())];
 
-        let after_annotations =
-            reanchor_annotations(&before, &after, &annotations, Options::default());
+        let line_diff = match_lines(&before, &after, Options::default());
+        let after_annotations = reanchor_annotations(&before, &after, &annotations, &line_diff);
 
         assert_eq!(
             after_annotations,
@@ -139,8 +140,8 @@ mod line_range {
         let after = Text::new("head\ntail\n");
         let annotations = vec![Annotation::LineRange((1..3).into())];
 
-        let after_annotations =
-            reanchor_annotations(&before, &after, &annotations, Options::default());
+        let line_diff = match_lines(&before, &after, Options::default());
+        let after_annotations = reanchor_annotations(&before, &after, &annotations, &line_diff);
 
         assert_eq!(after_annotations, vec![None]);
     }
@@ -151,8 +152,8 @@ mod line_range {
         let after = Text::new("head\nnew_a\nnew_b\ntail\n");
         let annotations = vec![Annotation::LineRange((2..4).into())];
 
-        let after_annotations =
-            reanchor_annotations(&before, &after, &annotations, Options::default());
+        let line_diff = match_lines(&before, &after, Options::default());
+        let after_annotations = reanchor_annotations(&before, &after, &annotations, &line_diff);
 
         assert_eq!(
             after_annotations,
@@ -169,8 +170,8 @@ mod mixed {
         let after = Text::new("head\nA\nB\ntail\n");
         let annotations = vec![Annotation::LineRange((1..4).into()), Annotation::Line(1)];
 
-        let after_annotations =
-            reanchor_annotations(&before, &after, &annotations, Options::default());
+        let line_diff = match_lines(&before, &after, Options::default());
+        let after_annotations = reanchor_annotations(&before, &after, &annotations, &line_diff);
 
         assert_eq!(
             after_annotations,
