@@ -260,7 +260,7 @@ mod line_range {
             after_annotations,
             vec![Some(FileAnnotation {
                 file: 0,
-                annotation: Annotation::LineRange((3..5).into())
+                annotation: Annotation::LineRange((3..4).into())
             })]
         );
     }

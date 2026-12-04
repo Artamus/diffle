@@ -4,12 +4,14 @@ mod cleanup_chaff;
 mod detect_moves;
 mod hunks;
 mod line_diff;
+mod line_matching;
 mod range;
 mod reanchor_annotations;
 mod reanchor_annotations_moves;
 mod text;
 mod word_diff;
 mod word_diff_moves;
+mod words;
 
 pub use range::{ByteRange, LineRange};
 pub use text::Text;

@@ -1,8 +1,7 @@
-use std::cmp::min;
-
 use crate::{
     Annotation::{self},
     LineDiff, LineEdit, LineRange, Text,
+    line_matching::find_matching_line,
 };
 
 pub fn reanchor(
@@ -32,11 +31,11 @@ pub fn reanchor(
 
         let annotation_after = reanchor_annotation(
             *annotation,
+            before,
+            after,
             &line_diff.edits[edit_idx..],
             before_start,
             after_start,
-            before.line_count(),
-            after.line_count(),
         );
         reanchored_annotations.push(annotation_after);
     }
@@ -46,119 +45,157 @@ pub fn reanchor(
 
 pub(super) fn reanchor_annotation(
     annotation: Annotation,
+    before: &Text,
+    after: &Text,
     edits: &[LineEdit],
     before_start: u32,
     after_start: u32,
-    before_line_count: u32,
-    after_line_count: u32,
 ) -> Option<Annotation> {
     match annotation {
         Annotation::Line(line) => {
             let current_edit = edits.first();
-            let after_line = reanchor_line(
-                line,
-                current_edit,
-                before_start,
-                after_start,
-                after_line_count,
-            );
+
+            let after_line = match current_edit {
+                // As we've already filtered out the edits that _end_ before the line,
+                // this edit must overlap with it.
+                Some(edit) if edit.before.start <= line => {
+                    find_matching_line(before.line(line), after, edit.after)
+                }
+                // Either there are no more edits or they come after our line,
+                // so we just cap to the text itself.
+                _ => {
+                    let after_end = after.line_count();
+                    let after_line = after_line_of(line, before_start, after_start);
+                    (after_line < after_end).then_some(after_line)
+                }
+            };
+
             after_line.map(Annotation::Line)
         }
         Annotation::LineRange(line_range) => {
-            let annotation_after = reanchor_range(
-                line_range,
-                &edits,
-                before_start,
-                after_start,
-                before_line_count,
-            );
+            let annotation_after =
+                reanchor_range(line_range, before, after, edits, before_start, after_start);
             annotation_after.map(Annotation::LineRange)
         }
     }
 }
 
-fn reanchor_line(
-    line: u32,
-    edit: Option<&LineEdit>,
-    before_start: u32,
-    after_start: u32,
-    after_line_count: u32,
-) -> Option<u32> {
-    let after_end = match edit {
-        // As we've already filtered out the edits that _end_ before the line,
-        // this edit must overlap with it.
-        Some(edit) if edit.before.start <= line => edit.after.end,
-        // Either there are no more edits or they come after our line,
-        // so we just cap to the text itself.
-        _ => after_line_count,
-    };
-
-    let after_line = after_line_of(line, before_start, after_start);
-    (after_line < after_end).then_some(after_line)
-}
-
+/// Reanchors a range by reanchoring the start and end points.
 fn reanchor_range(
     range: LineRange,
+    before: &Text,
+    after: &Text,
     edits: &[LineEdit],
     before_start: u32,
     after_start: u32,
-    before_line_count: u32,
 ) -> Option<LineRange> {
-    let mut annotation_after: Option<LineRange> = None;
+    let (matched_before_start, matched_after_start) =
+        find_range_start(range, before, after, edits, before_start, after_start)?;
 
-    let mut local_before_start = before_start;
-    let mut local_after_start = after_start;
+    let end_search_range: LineRange = (matched_before_start + 1..range.end).into();
+    let matched_after_end = find_range_end(
+        end_search_range,
+        before,
+        after,
+        edits,
+        before_start,
+        after_start,
+        matched_after_start,
+    );
 
-    for edit in edits {
-        if edit.before.start >= range.end {
-            // We've exhausted the relevant edits.
-            break;
+    Some(LineRange {
+        start: matched_after_start,
+        end: matched_after_end + 1,
+    })
+}
+
+fn find_range_start(
+    range: LineRange,
+    before: &Text,
+    after: &Text,
+    edits: &[LineEdit],
+    before_start: u32,
+    after_start: u32,
+) -> Option<(u32, u32)> {
+    let mut context_before_start = before_start;
+    let mut context_after_start = after_start;
+    let mut start_edit_idx = 0;
+
+    range.into_iter().find_map(|before_line| {
+        // Skip the edits that end before our current line to be checked.
+        while let Some(edit) = edits.get(start_edit_idx)
+            && edit.before.end <= before_line
+        {
+            context_before_start = edit.before.end;
+            context_after_start = edit.after.end;
+            start_edit_idx += 1;
         }
 
-        // The pre-edit context candidate starts from the point we have already successfully
-        // mapped to (on the before side), so instead of starting with the annotation
-        // itself, we start with the local before-side checkpoint.
-        let context_cand = LineRange {
-            start: local_before_start,
-            end: edit.before.start,
-        };
-        if let Some(context_before) = range.intersection(context_cand) {
-            // If the candidate is part of the annotation range, we "collect" it.
-            let context_after =
-                after_range_of(context_before, local_before_start, local_after_start);
-
-            let accumulated = annotation_after.get_or_insert(context_after);
-            accumulated.end = context_after.end;
-        }
-
-        // Edit itself.
-        if let Some(edit_before) = range.intersection(edit.before) {
-            let mut edit_after = after_range_of(edit_before, edit.before.start, edit.after.start);
-            edit_after.end = min(edit_after.end, edit.after.end);
-
-            if edit_after.start < edit_after.end {
-                let accumulated = annotation_after.get_or_insert(edit_after);
-                accumulated.end = edit_after.end;
+        let after_line = match edits.get(start_edit_idx) {
+            // If the line falls into an edit, we use the same matching machinery we use for single lines.
+            Some(edit) if edit.before.start <= before_line => {
+                find_matching_line(before.line(before_line), after, edit.after)
             }
-        }
+            // Otherwise it's a context line, which is a shoe-in.
+            _ => Some(after_line_of(
+                before_line,
+                context_before_start,
+                context_after_start,
+            )),
+        };
 
-        local_before_start = edit.before.end;
-        local_after_start = edit.after.end;
-    }
+        after_line.map(|matched_after_line| (before_line, matched_after_line))
+    })
+}
 
-    // The post-edit context candidate checks the last remaining context after edits.
-    let context_cand = LineRange {
-        start: local_before_start,
-        end: before_line_count,
-    };
-    if let Some(context_before) = range.intersection(context_cand) {
-        let context_after = after_range_of(context_before, local_before_start, local_after_start);
+// Finding the range end is a reversed process, comparable to finding the start,
+// simply starting from the end.
+fn find_range_end(
+    search_range: LineRange,
+    before: &Text,
+    after: &Text,
+    edits: &[LineEdit],
+    before_start: u32,
+    after_start: u32,
+    matched_after_start: u32,
+) -> u32 {
+    // As we walk edits backwards, we need to find the starting point.
+    let mut end_edit_idx = edits.partition_point(|edit| edit.before.end < search_range.end);
 
-        let accumulated = annotation_after.get_or_insert(context_after);
-        accumulated.end = context_after.end;
-    }
+    search_range
+        .into_iter()
+        .rev()
+        .find_map(|before_line| {
+            // Find the edit that overlaps with our line.
+            while end_edit_idx > 0 && edits[end_edit_idx - 1].before.end > before_line {
+                end_edit_idx -= 1;
+            }
 
-    annotation_after
+            let checkpoints = if end_edit_idx > 0 {
+                let edit = &edits[end_edit_idx - 1];
+                (edit.before.end, edit.after.end)
+            } else {
+                // We've exhausted the edits, so no adjustment needs to be made.
+                (before_start, after_start)
+            };
+            let (context_before_start, context_after_start) = checkpoints;
+
+            match edits.get(end_edit_idx) {
+                // If the line falls into an edit, we use the same matching machinery we use for single lines.
+                Some(edit) if edit.before.start <= before_line => find_matching_line(
+                    before.line(before_line),
+                    after,
+                    (edit.after.start.max(matched_after_start)..edit.after.end).into(),
+                ),
+                // Otherwise it's again a context line.
+                _ => Some(after_line_of(
+                    before_line,
+                    context_before_start,
+                    context_after_start,
+                )),
+            }
+        })
+        .unwrap_or(matched_after_start)
 }
 
 pub(super) fn after_line_of(line: u32, before_start: u32, after_start: u32) -> u32 {

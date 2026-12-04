@@ -74,11 +74,11 @@ pub fn reanchor(
             _ => {
                 let annotation_after = reanchor_annotation(
                     *annotation,
+                    before,
+                    after,
                     &line_diff.edits[edit_idx..],
                     before_start,
                     after_start,
-                    before.line_count(),
-                    after.line_count(),
                 );
 
                 annotation_after.map(|annotation| FileAnnotation { file, annotation })
