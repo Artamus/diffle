@@ -220,31 +220,31 @@ fn equal_line_numbers_in_different_files_are_not_a_tie() {
 #[test]
 fn moves_are_ordered_by_file_then_line() {
     let a_before = indoc! {"
-        keep
-        keep
-        keep
+        first stable line
+        second stable line
+        third stable line
         alpha one
         alpha two
         alpha three
-        keep
+        fourth stable line
     "};
     let a_after = indoc! {"
-        keep
+        first stable line
         beta one
         beta two
         beta three
-        keep
-        keep
-        keep
+        second stable line
+        third stable line
+        fourth stable line
     "};
     let b_before = indoc! {"
         beta one
         beta two
         beta three
-        keep
+        fifth stable line
     "};
     let b_after = indoc! {"
-        keep
+        fifth stable line
         alpha one
         alpha two
         alpha three
@@ -252,21 +252,21 @@ fn moves_are_ordered_by_file_then_line() {
 
     let expected = indoc! {"
         === 0
-        keep
+        first stable line
         {<1 beta one
         beta two
         beta three
-        <}keep
-        keep
+        <}second stable line
+        third stable line
         [>0 alpha one
         alpha two
         alpha three
-        >]keep
+        >]fourth stable line
         === 1
         [>1 beta one
         beta two
         beta three
-        >]keep
+        >]fifth stable line
         {<0 alpha one
         alpha two
         alpha three

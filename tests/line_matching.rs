@@ -216,3 +216,21 @@ mod ignore_layout {
         assert_line_diff(before, after, expected, OPTIONS_IGNORE_LAYOUT);
     }
 }
+
+mod weak_anchors {
+    use super::*;
+    use crate::markup::assert_line_diff;
+
+    #[test]
+    fn dissolves_a_closing_brace_between_two_replacements() {
+        assert_line_diff(
+            "let alpha = old_alpha();\n}\nlet bravo = old_bravo();\n",
+            "let alpha = new_alpha();\n}\nlet bravo = new_bravo();\n",
+            concat!(
+                "[-let alpha = old_alpha();\n}\nlet bravo = old_bravo();\n-]",
+                "{+let alpha = new_alpha();\n}\nlet bravo = new_bravo();\n+}",
+            ),
+            Options::default(),
+        )
+    }
+}

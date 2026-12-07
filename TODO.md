@@ -1,14 +1,16 @@
 # TODO (or issues)
 
-1. For reindented blocks (when not using the layout ignoring mode) most of the block shows as removed and added, because imara-diff histogram just matches lines that way (matches rarest common lines, which can mean matching empty lines even if they are the wrong match).
-    Interestingly enough, jj avoids this failure mode by doing matching a bit closer to the patience diff algorithm (requiring the same count on both sides).
-    It seems there's 3 main ways to approach this:
-    - pre-/post-process imara's result;
-    - write our own matcher based on jujutsu's rule (and maybe require minimum length for matching).
-    - not handle it at all for now and just rely on the whitespace ignoring mode for these cases.
+1. While the diffing is close to jujutsu even with postprocessing imara's histogram, it still comes with some of histogram flaws, such as picking some bad anchors (rarest in the before file, even if its an empty line or closing brace).
+Merging weak anchors helps with it a bit, but the core alignment is still done using bad anchors.
+A potential solution to that is to write a custom algorithm from scratch:
+similarly to jujutsu have heuristics on what is allowed to be an anchoring line, pick the most trustworthy anchors first and let less trustworth ones follow their neighbours.
+Steps 1 and 2 are what jujutsu does and what I preferred in blind tests. Steps 3 and 4 are untested ideas:
+    1. Sort lines into strong and weak up front (strong means long enough to recognise uniquely and occurs equally often on both sides).
+    2. Anchor on strong lines only, rarest first.
+    3. When a piece has no strong lines, look for the longest run of matching lines instead. Jujutsu gives up at that point, but we could use Myers there: in lists of similar lines its longest match is better than jujutsu's. It should run without imara's pruning of frequent lines, which makes it stitch repeated lines across unrelated blocks.
+    Accept the result only if it does not cut the stretch into more alternating removed/added fragments than a plain replacement would; a first try without this guard did worse than the current code.
+    4. Let weak lines join a match, but not start one. A blank line or brace is matched only when it sits next to an already matched line (or when matching it turns an edit into a pure deletion or addition).
 
-    The changes on top of imara would look something like this:
-    1. Use IgnoreLayoutLines to intern the text and match up lines, this would hopefully give better matching, as lines that had their indentation changed can now still match up.
-    2. Merge "weak anchors" between line edits. We'd check the text between two imara hunks (or edit blocks), if the unchanged parts are weak (closing parens, empty lines), we can extend the last edit by these and "merge" edits.
+    The goal is a diff where no weak lines are kept as anchors between changes, changes stay one-sided where possible, and content lines are matched to correct counterparts.
 
 2. The matching order for move detection is loose right now, it follows the before order from edits. This should be tested against a real dataset to figure out which orderings might work best in the real world.
