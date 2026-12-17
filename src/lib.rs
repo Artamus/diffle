@@ -1,5 +1,6 @@
 use std::{iter::zip, range::Range};
 
+mod blocks;
 mod cleanup_chaff;
 mod detect_moves;
 mod hunks;
@@ -95,10 +96,21 @@ pub fn refine_with_moves(
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileDiff {
+    pub before_line_count: u32,
+    pub after_line_count: u32,
     pub edits: Vec<Edit>,
 }
 
+pub enum Block<'a> {
+    Unchanged { before: LineRange, after: LineRange },
+    Changed(&'a Edit),
+}
+
 impl FileDiff {
+    pub fn blocks(&self) -> impl Iterator<Item = Block<'_>> {
+        blocks::blocks(self)
+    }
+
     pub fn hunks(&self, file: &FilePair, context: u32) -> Vec<Hunk> {
         hunks::hunks(self, file, context)
     }

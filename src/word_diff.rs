@@ -12,7 +12,11 @@ pub fn refine(file: &FilePair, line_diff: &LineDiff) -> FileDiff {
         .map(|edit| refine_edit(file, edit))
         .collect();
 
-    FileDiff { edits }
+    FileDiff {
+        edits,
+        before_line_count: file.before.line_count(),
+        after_line_count: file.after.line_count(),
+    }
 }
 
 pub(crate) fn refine_edit(file: &FilePair, line_edit: &LineEdit) -> Edit {

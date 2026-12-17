@@ -53,7 +53,11 @@ pub fn refine(file: &FilePair, line_diff: &LineDiff, moves: &[Move], file_idx: u
         })
         .collect();
 
-    FileDiff { edits }
+    FileDiff {
+        edits,
+        before_line_count: file.before.line_count(),
+        after_line_count: file.after.line_count(),
+    }
 }
 
 /// Splits an edit's line range into subranges by removing the lines already
