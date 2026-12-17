@@ -1,4 +1,4 @@
-use diffle::{Options, Text};
+use diffle::{FilePair, Options};
 use indoc::indoc;
 
 use crate::markup::{assert_diff, assert_diff_across};
@@ -15,7 +15,6 @@ fn refining_with_an_empty_move_table_matches_refine() {
         keep 3
         end
     "};
-    let before_text = Text::new(before);
     let after = indoc! {"
         keep 1
         keep 2
@@ -24,12 +23,12 @@ fn refining_with_an_empty_move_table_matches_refine() {
         was added
         end
     "};
-    let after_text = Text::new(after);
-    let line_diff = diffle::match_lines(&before_text, &after_text, Options::default());
+    let file = FilePair::new(before, after);
+    let line_diff = diffle::match_lines(&file, Options::default());
 
     assert_eq!(
-        diffle::refine(&before_text, &after_text, &line_diff),
-        diffle::refine_with_moves(&before_text, &after_text, &line_diff, &[], 0)
+        diffle::refine(&file, &line_diff),
+        diffle::refine_with_moves(&file, &line_diff, &[], 0)
     );
 }
 

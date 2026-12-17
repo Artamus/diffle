@@ -16,36 +16,23 @@ mod words;
 pub use range::{ByteRange, LineRange};
 pub use text::Text;
 
-pub fn diff_files(files: &[(&Text, &Text)], options: Options) -> Diff {
-    let line_diffs: Vec<LineDiff> = files
-        .iter()
-        .map(|(before, after)| match_lines(before, after, options))
-        .collect();
+pub struct FilePair<'a> {
+    pub before: Text<'a>,
+    pub after: Text<'a>,
+}
 
-    let moves = detect_moves(files, &line_diffs, options);
-
-    let file_diffs: Vec<FileDiff> = zip(files, line_diffs)
-        .enumerate()
-        .map(|(file_idx, ((before, after), line_diff))| {
-            refine_with_moves(before, after, &line_diff, &moves, file_idx)
-        })
-        .collect();
-
-    Diff {
-        files: file_diffs,
-        moves,
+impl<'a> FilePair<'a> {
+    pub fn new(before: &'a str, after: &'a str) -> Self {
+        Self {
+            before: Text::new(before),
+            after: Text::new(after),
+        }
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Diff {
-    pub files: Vec<FileDiff>,
-    pub moves: Vec<Move>,
-}
-
 /// Matches the lines of `before` and `after` and returns what changed ([`LineDiff`]).
-pub fn match_lines(before: &Text, after: &Text, options: Options) -> LineDiff {
-    line_diff::match_lines(before, after, options)
+pub fn match_lines(file: &FilePair, options: Options) -> LineDiff {
+    line_diff::match_lines(file, options)
 }
 
 /// Which lines of the two texts changed, without word-level detail.
@@ -69,11 +56,7 @@ pub struct LineEdit {
 /// another, computed between the files passed as arguments.
 /// The line_diffs must correspond to the files at the same index,
 /// panics if the lengths differ.
-pub fn detect_moves(
-    files: &[(&Text, &Text)],
-    line_diffs: &[LineDiff],
-    options: Options,
-) -> Vec<Move> {
+pub fn detect_moves(files: &[FilePair], line_diffs: &[LineDiff], options: Options) -> Vec<Move> {
     detect_moves::detect_moves(files, line_diffs, options)
 }
 
@@ -87,28 +70,27 @@ pub struct Move {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FileLines {
     /// Which file the range belongs to (as passed into move detection).
-    pub file: usize,
+    pub file_idx: usize,
     pub lines: LineRange,
 }
 
 /// Turn each line edit of the [`LineDiff`] into word-level changes.
 /// Produces one [`Edit`] per [`LineEdit`].
-pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
-    word_diff::refine(before, after, line_diff)
+pub fn refine(file: &FilePair, line_diff: &LineDiff) -> FileDiff {
+    word_diff::refine(file, line_diff)
 }
 /// Similar to [`refine`], but moved lines become [`EditKind::MovedOut`] or
 /// [`EditKind::MovedIn`] blocks in the output and only the rest is refined.
 /// `moves` must be the full table from move detection, in order to be able to
-/// refer back to move indices. `file` is this file's position in the slice passed
+/// refer back to move indices. `file_idx` is this file's position in the slice passed
 /// to [`detect_moves`]. Result is the same as [`refine`] if no move touches the file.
 pub fn refine_with_moves(
-    before: &Text,
-    after: &Text,
+    file: &FilePair,
     line_diff: &LineDiff,
     moves: &[Move],
-    file: usize,
+    file_idx: usize,
 ) -> FileDiff {
-    word_diff_moves::refine(before, after, line_diff, moves, file)
+    word_diff_moves::refine(file, line_diff, moves, file_idx)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,8 +99,8 @@ pub struct FileDiff {
 }
 
 impl FileDiff {
-    pub fn hunks(&self, before: &Text, after: &Text, context: u32) -> Vec<Hunk> {
-        hunks::hunks(self, before, after, context)
+    pub fn hunks(&self, file: &FilePair, context: u32) -> Vec<Hunk> {
+        hunks::hunks(self, file, context)
     }
 }
 
@@ -177,26 +159,49 @@ pub enum Annotation {
 /// Annotations must be sorted in nondecreasing order and output will be in input order.
 /// Experimental and will change to include moves and line ranges.
 pub fn reanchor_annotations(
-    before: &Text,
-    after: &Text,
+    file: &FilePair,
     annotations: &[Annotation],
     line_diff: &LineDiff,
 ) -> Vec<Option<Annotation>> {
-    reanchor_annotations::reanchor(before, after, annotations, line_diff)
+    reanchor_annotations::reanchor(file, annotations, line_diff)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FileAnnotation {
-    pub file: usize,
+    pub file_idx: usize,
     pub annotation: Annotation,
 }
 pub fn reanchor_annotations_with_moves(
-    before: &Text,
-    after: &Text,
+    file: &FilePair,
     annotations: &[Annotation],
     line_diff: &LineDiff,
     moves: &[Move],
-    file: usize,
+    file_idx: usize,
 ) -> Vec<Option<FileAnnotation>> {
-    reanchor_annotations_moves::reanchor(before, after, annotations, line_diff, moves, file)
+    reanchor_annotations_moves::reanchor(file, annotations, line_diff, moves, file_idx)
+}
+
+pub fn diff_files(files: &[FilePair], options: Options) -> Diff {
+    let line_diffs: Vec<LineDiff> = files
+        .iter()
+        .map(|file| match_lines(file, options))
+        .collect();
+
+    let moves = detect_moves(files, &line_diffs, options);
+
+    let file_diffs: Vec<FileDiff> = zip(files, line_diffs)
+        .enumerate()
+        .map(|(file_idx, (file, line_diff))| refine_with_moves(file, &line_diff, &moves, file_idx))
+        .collect();
+
+    Diff {
+        files: file_diffs,
+        moves,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Diff {
+    pub files: Vec<FileDiff>,
+    pub moves: Vec<Move>,
 }

@@ -1,20 +1,22 @@
 use std::cmp::min;
 
 use crate::{
-    Annotation, FileAnnotation, LineDiff, LineRange, Move, Text,
+    Annotation, FileAnnotation, FilePair, LineDiff, LineRange, Move,
     reanchor_annotations::{after_line_of, after_range_of, reanchor_annotation},
 };
 
 pub fn reanchor(
-    before: &Text,
-    after: &Text,
+    file: &FilePair,
     annotations: &[Annotation],
     line_diff: &LineDiff,
     moves: &[Move],
-    file: usize,
+    file_idx: usize,
 ) -> Vec<Option<FileAnnotation>> {
     let moved_out = {
-        let mut moved_out: Vec<&Move> = moves.iter().filter(|m| m.before.file == file).collect();
+        let mut moved_out: Vec<&Move> = moves
+            .iter()
+            .filter(|m| m.before.file_idx == file_idx)
+            .collect();
         moved_out.sort_by_key(|m| m.before.lines.start);
         moved_out
     };
@@ -67,21 +69,23 @@ pub fn reanchor(
                     }
                 };
                 Some(FileAnnotation {
-                    file: mov.after.file,
+                    file_idx: mov.after.file_idx,
                     annotation: annotation_after,
                 })
             }
             _ => {
                 let annotation_after = reanchor_annotation(
                     *annotation,
-                    before,
-                    after,
+                    file,
                     &line_diff.edits[edit_idx..],
                     before_start,
                     after_start,
                 );
 
-                annotation_after.map(|annotation| FileAnnotation { file, annotation })
+                annotation_after.map(|annotation| FileAnnotation {
+                    file_idx,
+                    annotation,
+                })
             }
         };
         reanchored_annotations.push(reanchored_annotation);

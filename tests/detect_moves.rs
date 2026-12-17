@@ -1,5 +1,5 @@
 use diffle::{
-    FileLines, LineDiff, LineEdit, Move, Options, Text, Whitespace, detect_moves, match_lines,
+    FileLines, FilePair, LineDiff, LineEdit, Move, Options, Whitespace, detect_moves, match_lines,
 };
 
 use crate::markup::assert_moves;
@@ -74,22 +74,19 @@ fn moved_block_is_reported_once() {
         moved two
         moved three
     "};
+    let file = FilePair::new(before, after);
 
-    let line_diff = match_lines(&Text::new(before), &Text::new(after), Options::default());
-    let moves = detect_moves(
-        &[(&Text::new(before), &Text::new(after))],
-        &[line_diff],
-        Options::default(),
-    );
+    let line_diff = match_lines(&file, Options::default());
+    let moves = detect_moves(&[(file)], &[line_diff], Options::default());
     assert_eq!(
         moves,
         vec![Move {
             before: FileLines {
-                file: 0,
+                file_idx: 0,
                 lines: (0..3).into()
             },
             after: FileLines {
-                file: 0,
+                file_idx: 0,
                 lines: (5..8).into()
             },
         }]
@@ -322,7 +319,7 @@ fn lines_reordered_within_one_edit_are_not_a_move() {
     };
 
     let moves = diffle::detect_moves(
-        &[(&Text::new(before), &Text::new(after))],
+        &[(FilePair::new(before, after))],
         &[line_diff],
         Options::default(),
     );
@@ -454,7 +451,7 @@ fn blank_padding_does_not_make_a_short_block_a_move() {
     let expected = indoc! {"
         [-
         thishereisalongenoughmovedline
-        
+
         -]stay one
         stay two
         stay three
@@ -462,7 +459,7 @@ fn blank_padding_does_not_make_a_short_block_a_move() {
         stay five
         {+
         thishereisalongenoughmovedline
-        
+
         +}"};
 
     assert_moves(before, after, expected, Options::default());
@@ -501,7 +498,7 @@ fn internal_blank_lines_do_not_count_toward_minimum_move_length() {
         stay four
         stay five
         {+thishereisalongenoughmovedline
-        
+
         thisisanotherlongmovedline
         +}"};
 

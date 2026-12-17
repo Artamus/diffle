@@ -5,12 +5,12 @@ use imara_diff::{
     sources::{Lines, lines},
 };
 
-use crate::{LineDiff, LineEdit, LineRange, Options, Whitespace, text::Text};
+use crate::{FilePair, LineDiff, LineEdit, LineRange, Options, Whitespace, text::Text};
 
-pub fn match_lines(before: &Text, after: &Text, options: Options) -> LineDiff {
+pub fn match_lines(file: &FilePair, options: Options) -> LineDiff {
     let (diff, before_tokens, after_tokens) = match options.whitespace {
         Whitespace::Exact => {
-            let input = InternedInput::new(before.content(), after.content());
+            let input = InternedInput::new(file.before.content(), file.after.content());
             let mut diff = Diff::compute(imara_diff::Algorithm::Histogram, &input);
             diff.postprocess_lines(&input);
 
@@ -18,13 +18,13 @@ pub fn match_lines(before: &Text, after: &Text, options: Options) -> LineDiff {
         }
         Whitespace::IgnoreLayout => {
             let input = InternedInput::new(
-                IgnoreLayoutLines(before.content()),
-                IgnoreLayoutLines(after.content()),
+                IgnoreLayoutLines(file.before.content()),
+                IgnoreLayoutLines(file.after.content()),
             );
             let mut diff = Diff::compute(imara_diff::Algorithm::Histogram, &input);
             // The heuristic doesn't work with trimmed indentation.
 
-            let heuristic = LayoutIndent::new(before, after, &input);
+            let heuristic = LayoutIndent::new(&file.before, &file.after, &input);
             diff.postprocess_with_heuristic(&input, heuristic);
 
             (diff, input.before, input.after)
@@ -39,7 +39,7 @@ pub fn match_lines(before: &Text, after: &Text, options: Options) -> LineDiff {
         })
         .collect();
 
-    let line_edits = merge_weak_anchors(before, &before_tokens, &after_tokens, line_edits);
+    let line_edits = merge_weak_anchors(&file.before, &before_tokens, &after_tokens, line_edits);
 
     LineDiff { edits: line_edits }
 }
@@ -85,7 +85,7 @@ pub(crate) fn trim_line(line: &str) -> String {
 
 /// Merge two neighbouring edits when the context lines between them are a "weak anchor".
 /// Line-level equivalent to "chaff cleanup".
-/// We count repeated lines as wekk, not just blank lines and braces. 
+/// We count repeated lines as well, not just blank lines and braces.
 /// Pure deletions or additions are never merged either, as its nicer to render pure
 /// removals or additions.
 fn merge_weak_anchors(

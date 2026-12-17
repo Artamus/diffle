@@ -1,27 +1,26 @@
 #![allow(dead_code)]
 #![allow(unused_mut)]
 
-use diffle::{FileDiff, Hunk, LineRange, Text};
+use diffle::{FileDiff, FilePair, Hunk, LineRange};
 
 use crate::Style;
 
 mod edit;
 
 pub fn render(
-    before: &Text,
-    after: &Text,
+    file: &FilePair,
     diff: &FileDiff,
     style: Style,
     max_inline_alternations: u32,
 ) -> String {
     let mut rendered_until = 0;
     let mut rendered = String::new();
-    for hunk in diff.hunks(before, after, 3) {
+    for hunk in diff.hunks(file, 3) {
         if hunk.before.start > rendered_until {
             rendered.push_str("    ...\n");
         }
 
-        let segments = segments(before, after, diff, &hunk);
+        let segments = segments(file, diff, &hunk);
 
         let rendered_hunk = render_rows(&hunk, &segments, style, max_inline_alternations);
         rendered.push_str(&rendered_hunk);
@@ -29,7 +28,7 @@ pub fn render(
         rendered_until = hunk.before.end;
     }
 
-    if rendered_until < before.line_count() {
+    if rendered_until < file.before.line_count() {
         rendered.push_str("    ...\n");
     }
 
@@ -54,19 +53,16 @@ pub enum Span<'a> {
     Added(&'a str),
 }
 
-fn segments<'a>(
-    before: &Text<'a>,
-    after: &Text<'a>,
-    diff: &FileDiff,
-    hunk: &Hunk,
-) -> Vec<Segment<'a>> {
+fn segments<'a>(file: &FilePair<'a>, diff: &FileDiff, hunk: &Hunk) -> Vec<Segment<'a>> {
     let mut segments = Vec::new();
 
     let hunk_edits = &diff.edits[hunk.edits];
 
     let mut context_cursor = hunk.before.start;
     for edit in hunk_edits {
-        let pre_edit_context = before.lines_text((context_cursor..edit.before.start).into());
+        let pre_edit_context = file
+            .before
+            .lines_text((context_cursor..edit.before.start).into());
         if !pre_edit_context.is_empty() {
             segments.push(Segment::Context(pre_edit_context));
         }
@@ -80,7 +76,7 @@ fn segments<'a>(
 
         let edit_spans = edit_segments
             .iter()
-            .flat_map(|segment| spans_of_segment(before, after, segment))
+            .flat_map(|segment| spans_of_segment(file, segment))
             .collect();
         segments.push(Segment::Edit {
             lines_before: edit.before,
@@ -91,7 +87,9 @@ fn segments<'a>(
         context_cursor = edit.before.end;
     }
 
-    let post_edit_context = before.lines_text((context_cursor..hunk.before.end).into());
+    let post_edit_context = file
+        .before
+        .lines_text((context_cursor..hunk.before.end).into());
     if !post_edit_context.is_empty() {
         segments.push(Segment::Context(post_edit_context));
     }
@@ -99,22 +97,18 @@ fn segments<'a>(
     segments
 }
 
-fn spans_of_segment<'a>(
-    before: &Text<'a>,
-    after: &Text<'a>,
-    segment: &diffle::Segment,
-) -> Vec<Span<'a>> {
+fn spans_of_segment<'a>(file: &FilePair<'a>, segment: &diffle::Segment) -> Vec<Span<'a>> {
     match *segment {
         diffle::Segment::Unchanged {
             before: u_before, ..
-        } => vec![Span::Unchanged(&before.content()[u_before])],
+        } => vec![Span::Unchanged(&file.before.content()[u_before])],
         diffle::Segment::Changed {
             before: c_before,
             after: c_after,
         } => {
             let removed =
-                (!c_before.is_empty()).then(|| Span::Removed(&before.content()[c_before]));
-            let added = (!c_after.is_empty()).then(|| Span::Added(&after.content()[c_after]));
+                (!c_before.is_empty()).then(|| Span::Removed(&file.before.content()[c_before]));
+            let added = (!c_after.is_empty()).then(|| Span::Added(&file.after.content()[c_after]));
 
             [removed, added].into_iter().flatten().collect()
         }

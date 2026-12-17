@@ -1,17 +1,16 @@
 #![allow(dead_code)]
 
-use diffle::{LineDiff, Move, Options, Text, Whitespace};
+use diffle::{FilePair, LineDiff, Move, Options, Whitespace};
 
 mod file_diff;
 mod line_diff;
 
 #[track_caller]
 pub fn assert_line_diff(before: &str, after: &str, expected: &str, options: Options) {
-    let before_text = Text::new(before);
-    let after_text = Text::new(after);
-    let line_diff = diffle::match_lines(&before_text, &after_text, options);
+    let file = FilePair::new(before, after);
+    let line_diff = diffle::match_lines(&file, options);
 
-    let rendered = line_diff::render_files(&[(&before_text, &after_text)], &[line_diff], &[]);
+    let rendered = line_diff::render_files(&[file], &[line_diff], &[]);
 
     assert_eq!(rendered, expected)
 }
@@ -23,22 +22,18 @@ pub fn assert_moves(before: &str, after: &str, expected: &str, options: Options)
 
 #[track_caller]
 pub fn assert_moves_across(files: &[(&str, &str)], expected: &str, options: Options) {
-    let texts: Vec<(Text, Text)> = files
+    let files: Vec<FilePair> = files
         .iter()
-        .map(|(before, after)| (Text::new(before), Text::new(after)))
+        .map(|(before, after)| FilePair::new(before, after))
         .collect();
-    let text_refs: Vec<(&Text, &Text)> = texts
+    let line_diffs: Vec<LineDiff> = files
         .iter()
-        .map(|(before, after)| (before, after))
+        .map(|file| diffle::match_lines(file, options))
         .collect();
-    let line_diffs: Vec<LineDiff> = text_refs
-        .iter()
-        .map(|(before, after)| diffle::match_lines(before, after, options))
-        .collect();
-    let moves = diffle::detect_moves(&text_refs, &line_diffs, options);
-    assert_moves_pair(&text_refs, &moves, options.whitespace);
+    let moves = diffle::detect_moves(&files, &line_diffs, options);
+    assert_moves_pair(&files, &moves, options.whitespace);
 
-    let rendered = line_diff::render_files(&text_refs, &line_diffs, &moves);
+    let rendered = line_diff::render_files(&files, &line_diffs, &moves);
 
     assert_eq!(rendered, expected)
 }
@@ -50,25 +45,21 @@ pub fn assert_diff(before: &str, after: &str, expected: &str, options: Options) 
 
 #[track_caller]
 pub fn assert_diff_across(files: &[(&str, &str)], expected: &str, options: Options) {
-    let texts: Vec<(Text, Text)> = files
+    let files: Vec<FilePair> = files
         .iter()
-        .map(|(before, after)| (Text::new(before), Text::new(after)))
+        .map(|(before, after)| FilePair::new(before, after))
         .collect();
-    let text_refs: Vec<(&Text, &Text)> = texts
-        .iter()
-        .map(|(before, after)| (before, after))
-        .collect();
-    let diff = diffle::diff_files(&text_refs, options);
+    let diff = diffle::diff_files(&files, options);
 
-    let rendered = file_diff::render_files(&text_refs, &diff.files);
+    let rendered = file_diff::render_files(&files, &diff.files);
 
     assert_eq!(rendered, expected)
 }
 
 #[track_caller]
-fn assert_moves_pair(files: &[(&Text, &Text)], moves: &[Move], whitespace: Whitespace) {
+fn assert_moves_pair(files: &[FilePair], moves: &[Move], whitespace: Whitespace) {
     for m in moves {
-        let move_before_text = files[m.before.file].0.lines_text(m.before.lines);
+        let move_before_text = files[m.before.file_idx].before.lines_text(m.before.lines);
         let move_before_lines = move_before_text
             .split_inclusive('\n')
             .map(|s| match whitespace {
@@ -76,7 +67,7 @@ fn assert_moves_pair(files: &[(&Text, &Text)], moves: &[Move], whitespace: White
                 Whitespace::IgnoreLayout => s.split_whitespace().collect::<Vec<_>>().join(" "),
             });
 
-        let move_after_text = files[m.after.file].1.lines_text(m.after.lines);
+        let move_after_text = files[m.after.file_idx].after.lines_text(m.after.lines);
         let move_after_lines = move_after_text
             .split_inclusive('\n')
             .map(|s| match whitespace {

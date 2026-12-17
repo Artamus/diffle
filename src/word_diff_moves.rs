@@ -1,23 +1,17 @@
 use std::cmp::max;
 
 use crate::{
-    Edit, EditKind, FileDiff, LineDiff, LineEdit, LineRange, Move, Text, word_diff::refine_edit,
+    Edit, EditKind, FileDiff, FilePair, LineDiff, LineEdit, LineRange, Move, word_diff::refine_edit,
 };
 
 mod split;
 
-pub fn refine(
-    before: &Text,
-    after: &Text,
-    line_diff: &LineDiff,
-    moves: &[Move],
-    file: usize,
-) -> FileDiff {
+pub fn refine(file: &FilePair, line_diff: &LineDiff, moves: &[Move], file_idx: usize) -> FileDiff {
     let moved_out = {
         let mut moved_out: Vec<(usize, LineRange)> = moves
             .iter()
             .enumerate()
-            .filter(|(_, m)| m.before.file == file)
+            .filter(|(_, m)| m.before.file_idx == file_idx)
             .map(|(idx, m)| (idx, m.before.lines))
             .collect();
         moved_out.sort_by_key(|(_, m)| m.start);
@@ -28,7 +22,7 @@ pub fn refine(
         let mut moved_in: Vec<(usize, LineRange)> = moves
             .iter()
             .enumerate()
-            .filter(|(_, m)| m.after.file == file)
+            .filter(|(_, m)| m.after.file_idx == file_idx)
             .map(|(idx, m)| (idx, m.after.lines))
             .collect();
         moved_in.sort_by_key(|(_, m)| m.start);
@@ -51,13 +45,9 @@ pub fn refine(
                 .collect();
             let unmoved_after = subtract(line_edit.after, edit_moved_in.iter().map(|(_, m)| *m));
 
-            let pairs =
-                pair_unmoved_edits(before, &unmoved_before, after, &unmoved_after, line_edit);
+            let pairs = pair_unmoved_edits(file, &unmoved_before, &unmoved_after, line_edit);
 
-            let refined = pairs
-                .iter()
-                .map(|pair| refine_edit(before, after, pair))
-                .collect();
+            let refined = pairs.iter().map(|pair| refine_edit(file, pair)).collect();
 
             interleave_moves(line_edit, refined, &edit_moved_out, &edit_moved_in)
         })
@@ -89,15 +79,14 @@ fn subtract(lines: LineRange, claimed: impl IntoIterator<Item = LineRange>) -> V
 }
 
 fn pair_unmoved_edits(
-    before: &Text,
+    file: &FilePair,
     unmoved_before: &[LineRange],
-    after: &Text,
     unmoved_after: &[LineRange],
     line_edit: &LineEdit,
 ) -> Vec<LineEdit> {
     if unmoved_before.len() > 1 && unmoved_after.len() == 1 {
         // Special case the many-to-one unmoved edits ..
-        split::match_ranges(before, after, unmoved_before, unmoved_after[0])
+        split::match_ranges(&file.before, &file.after, unmoved_before, unmoved_after[0])
             .into_iter()
             .map(|(multi_range, split_single_range)| LineEdit {
                 before: multi_range,
@@ -106,7 +95,7 @@ fn pair_unmoved_edits(
             .collect()
     } else if unmoved_before.len() == 1 && unmoved_after.len() > 1 {
         // .. and the one-to-many unmoved edits ..
-        split::match_ranges(after, before, unmoved_after, unmoved_before[0])
+        split::match_ranges(&file.after, &file.before, unmoved_after, unmoved_before[0])
             .into_iter()
             .map(|(multi_range, split_single_range)| LineEdit {
                 before: split_single_range,

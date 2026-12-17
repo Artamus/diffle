@@ -2,14 +2,12 @@ use std::iter::zip;
 
 use std::fmt::Write;
 
-use diffle::{LineDiff, LineRange, Move, Text};
+use diffle::{FilePair, LineDiff, LineRange, Move};
 
-pub fn render_files(files: &[(&Text, &Text)], line_diffs: &[LineDiff], moves: &[Move]) -> String {
+pub fn render_files(files: &[FilePair], line_diffs: &[LineDiff], moves: &[Move]) -> String {
     let rendered_files: Vec<(usize, String)> = zip(files, line_diffs)
         .enumerate()
-        .map(|(idx, ((before, after), line_diff))| {
-            (idx, render_file(before, after, line_diff, idx, moves))
-        })
+        .map(|(idx, (file, line_diff))| (idx, render_file(file, line_diff, idx, moves)))
         .collect();
 
     if rendered_files.len() == 1 {
@@ -22,23 +20,17 @@ pub fn render_files(files: &[(&Text, &Text)], line_diffs: &[LineDiff], moves: &[
     }
 }
 
-fn render_file(
-    before: &Text,
-    after: &Text,
-    line_diff: &LineDiff,
-    file_idx: usize,
-    moves: &[Move],
-) -> String {
+fn render_file(file: &FilePair, line_diff: &LineDiff, file_idx: usize, moves: &[Move]) -> String {
     let moves_before: Vec<(usize, LineRange)> = moves
         .iter()
         .enumerate()
-        .filter(|(_, m)| m.before.file == file_idx)
+        .filter(|(_, m)| m.before.file_idx == file_idx)
         .map(|(idx, m)| (idx, m.before.lines))
         .collect();
     let moves_after: Vec<(usize, LineRange)> = moves
         .iter()
         .enumerate()
-        .filter(|(_, m)| m.after.file == file_idx)
+        .filter(|(_, m)| m.after.file_idx == file_idx)
         .map(|(idx, m)| (idx, m.after.lines))
         .collect();
 
@@ -47,13 +39,15 @@ fn render_file(
 
     for edit in &line_diff.edits {
         // Push everything between this edit and the previous.
-        let common_lines = before.lines_text((prev_unchanged_bytes_end..edit.before.start).into());
+        let common_lines = file
+            .before
+            .lines_text((prev_unchanged_bytes_end..edit.before.start).into());
         rendered.push_str(common_lines);
 
         // Compute "runs" for the before side, split by matched moves.
         let before_runs = split_by_move(edit.before, &moves_before);
         for (matched_move, lines) in before_runs {
-            let text = before.lines_text(lines);
+            let text = file.before.lines_text(lines);
             match matched_move {
                 None => write!(rendered, "[-{text}-]").unwrap(),
                 Some(move_idx) => write!(rendered, "[>{move_idx} {text}>]").unwrap(),
@@ -63,7 +57,7 @@ fn render_file(
         // Compute "runs" for the after side, split by matched moves.
         let after_runs = split_by_move(edit.after, &moves_after);
         for (matched_move, lines) in after_runs {
-            let text = after.lines_text(lines);
+            let text = file.after.lines_text(lines);
             match matched_move {
                 None => write!(rendered, "{{+{text}+}}").unwrap(),
                 Some(move_idx) => write!(rendered, "{{<{move_idx} {text}<}}").unwrap(),
@@ -72,7 +66,10 @@ fn render_file(
 
         prev_unchanged_bytes_end = edit.before.end;
     }
-    rendered.push_str(before.lines_text((prev_unchanged_bytes_end..before.line_count()).into()));
+    rendered.push_str(
+        file.before
+            .lines_text((prev_unchanged_bytes_end..file.before.line_count()).into()),
+    );
 
     rendered
 }

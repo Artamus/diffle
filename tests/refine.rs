@@ -1,5 +1,5 @@
 use diffle::{
-    ByteRange, Edit, EditKind, FileDiff, LineDiff, LineEdit, LineRange, Options, Segment, Text,
+    ByteRange, Edit, EditKind, FileDiff, FilePair, LineDiff, LineEdit, LineRange, Options, Segment,
     refine,
 };
 
@@ -9,8 +9,7 @@ mod markup;
 
 #[test]
 fn inserted_lines_have_an_empty_before_range_at_the_insertion_point() {
-    let before = "head\ntail\n";
-    let after = "head\nbody\ntail\n";
+    let file = FilePair::new("head\ntail\n", "head\nbody\ntail\n");
     let line_diff = LineDiff {
         edits: vec![LineEdit {
             before: LineRange::from(1..1),
@@ -18,7 +17,7 @@ fn inserted_lines_have_an_empty_before_range_at_the_insertion_point() {
         }],
     };
 
-    let diff = refine(&Text::new(before), &Text::new(after), &line_diff);
+    let diff = refine(&file, &line_diff);
     assert_eq!(
         diff,
         FileDiff {
@@ -38,8 +37,7 @@ fn inserted_lines_have_an_empty_before_range_at_the_insertion_point() {
 
 #[test]
 fn deleted_lines_have_an_empty_after_range_at_the_deletion_point() {
-    let before = "head\nbody\ntail\n";
-    let after = "head\ntail\n";
+    let file = FilePair::new("head\nbody\ntail\n", "head\ntail\n");
     let line_diff = LineDiff {
         edits: vec![LineEdit {
             before: LineRange::from(1..2),
@@ -47,7 +45,7 @@ fn deleted_lines_have_an_empty_after_range_at_the_deletion_point() {
         }],
     };
 
-    let diff = refine(&Text::new(before), &Text::new(after), &line_diff);
+    let diff = refine(&file, &line_diff);
     assert_eq!(
         diff,
         FileDiff {

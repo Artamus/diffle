@@ -2,7 +2,7 @@ mod render;
 
 use std::{fs, io};
 
-use diffle::{Options, Text, Whitespace};
+use diffle::{FilePair, Options, Whitespace};
 
 fn main() {
     let mut whitespace = Whitespace::Exact;
@@ -29,9 +29,8 @@ fn main() {
     let before = read_file(before_path);
     let after = read_file(after_path);
 
-    let before_text = Text::new(&before);
-    let after_text = Text::new(&after);
-    let diff = &diffle::diff_files(&[(&before_text, &after_text)], Options { whitespace }).files[0];
+    let file = FilePair::new(&before, &after);
+    let diff = &diffle::diff_files(std::slice::from_ref(&file), Options { whitespace }).files[0];
 
     let file_header = format_file_header(
         before_path,
@@ -40,13 +39,7 @@ fn main() {
         after.is_empty(),
         style,
     );
-    let rendered = render::render(
-        &before_text,
-        &after_text,
-        diff,
-        style,
-        max_inline_alternations,
-    );
+    let rendered = render::render(&file, diff, style, max_inline_alternations);
     println!("{}", file_header);
     print!("{}", rendered);
 }

@@ -6,14 +6,11 @@ use std::{
 };
 
 use crate::{
-    FileLines, LineDiff, LineEdit, LineRange, Move, Options, Text, Whitespace, line_diff::trim_line,
+    FileLines, FilePair, LineDiff, LineEdit, LineRange, Move, Options, Text, Whitespace,
+    line_diff::trim_line,
 };
 
-pub fn detect_moves(
-    files: &[(&Text, &Text)],
-    line_diffs: &[LineDiff],
-    options: Options,
-) -> Vec<Move> {
+pub fn detect_moves(files: &[FilePair], line_diffs: &[LineDiff], options: Options) -> Vec<Move> {
     assert_eq!(
         files.len(),
         line_diffs.len(),
@@ -31,7 +28,7 @@ pub fn detect_moves(
     let mut moves = Vec::new();
 
     for source_line in all_changed_lines(line_diffs, Side::Before) {
-        let (source_text, _) = files[source_line.file];
+        let source_text = &files[source_line.file].before;
         let source_content = source_text.line(source_line.line);
         let normalized_content = normalize_line(source_content, options.whitespace);
 
@@ -95,14 +92,14 @@ fn all_changed_lines(
 }
 
 fn build_inverse_index<'a>(
-    files: &[(&Text<'a>, &Text<'a>)],
+    files: &'a [FilePair],
     line_diffs: &[LineDiff],
     whitespace: Whitespace,
 ) -> HashMap<Cow<'a, str>, Vec<ChangedLine>> {
     let mut inverse_index: HashMap<Cow<'a, str>, Vec<ChangedLine>> = HashMap::new();
 
     for after_line in all_changed_lines(line_diffs, Side::After) {
-        let (_, after) = files[after_line.file];
+        let after = &files[after_line.file].after;
         let line_content = after.line(after_line.line);
 
         let normalized_content = normalize_line(line_content, whitespace);
@@ -157,7 +154,7 @@ fn continues_previous_run(
 }
 
 struct MoveSearch<'a> {
-    files: &'a [(&'a Text<'a>, &'a Text<'a>)],
+    files: &'a [FilePair<'a>],
     line_diffs: &'a [LineDiff],
     whitespace: Whitespace,
 }
@@ -175,8 +172,8 @@ impl<'a> MoveSearch<'a> {
         // .. or if it's the continuation of an existing stored move.
         let is_source_start = source.line == source_edit.before.start;
         let is_destination_start = destination.line == destination_edit.after.start;
-        let (source_text, _) = self.files[source.file];
-        let (_, destination_text) = self.files[destination.file];
+        let source_text = &self.files[source.file].before;
+        let destination_text = &self.files[destination.file].after;
         if !is_source_start
             && !is_destination_start
             && continues_previous_run(
@@ -206,14 +203,14 @@ impl<'a> MoveSearch<'a> {
 
         let candidate_move = Move {
             before: FileLines {
-                file: source.file,
+                file_idx: source.file,
                 lines: LineRange {
                     start: source.line,
                     end: source.line + found_move_length,
                 },
             },
             after: FileLines {
-                file: destination.file,
+                file_idx: destination.file,
                 lines: LineRange {
                     start: destination.line,
                     end: destination.line + found_move_length,
@@ -423,17 +420,17 @@ fn split_offsets(candidate_length: u32, exclude: Option<Range<u32>>) -> [Option<
 
 impl FileLines {
     fn overlaps(&self, other: &FileLines) -> bool {
-        self.file == other.file && self.lines.overlaps(other.lines)
+        self.file_idx == other.file_idx && self.lines.overlaps(other.lines)
     }
 
     fn intersection(&self, other: &FileLines) -> Option<LineRange> {
-        (self.file == other.file)
+        (self.file_idx == other.file_idx)
             .then_some(self.lines.intersection(other.lines))
             .flatten()
     }
 }
 
-fn select_survivors(mut moves: Vec<Move>, files: &[(&Text, &Text)]) -> Vec<Move> {
+fn select_survivors(mut moves: Vec<Move>, files: &[FilePair]) -> Vec<Move> {
     let mut kept: Vec<Move> = Vec::new();
     while let Some(winner_idx) = moves
         .iter()
@@ -455,7 +452,7 @@ fn select_survivors(mut moves: Vec<Move>, files: &[(&Text, &Text)]) -> Vec<Move>
         moves = moves
             .iter()
             .flat_map(|m| {
-                let (source_text, _) = files[m.before.file];
+                let source_text = &files[m.before.file_idx].before;
                 m.slice_around(&to_keep)
                     .into_iter()
                     .filter(move |candidate| {
@@ -465,6 +462,6 @@ fn select_survivors(mut moves: Vec<Move>, files: &[(&Text, &Text)]) -> Vec<Move>
             .collect();
     }
 
-    kept.sort_by_key(|m| (m.before.file, m.before.lines.start));
+    kept.sort_by_key(|m| (m.before.file_idx, m.before.lines.start));
     kept
 }

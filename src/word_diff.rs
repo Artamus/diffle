@@ -1,26 +1,26 @@
 use imara_diff::{Algorithm, Diff, InternedInput, Interner};
 
 use crate::{
-    ByteRange, Edit, EditKind, FileDiff, LineDiff, LineEdit, Segment, Text, cleanup_chaff,
+    ByteRange, Edit, EditKind, FileDiff, FilePair, LineDiff, LineEdit, Segment, cleanup_chaff,
     words::Words,
 };
 
-pub fn refine(before: &Text, after: &Text, line_diff: &LineDiff) -> FileDiff {
+pub fn refine(file: &FilePair, line_diff: &LineDiff) -> FileDiff {
     let edits = line_diff
         .edits
         .iter()
-        .map(|edit| refine_edit(before, after, edit))
+        .map(|edit| refine_edit(file, edit))
         .collect();
 
     FileDiff { edits }
 }
 
-pub(crate) fn refine_edit(before: &Text, after: &Text, line_edit: &LineEdit) -> Edit {
-    let edit_before = before.lines_text(line_edit.before);
-    let edit_before_range = before.byte_range(line_edit.before);
+pub(crate) fn refine_edit(file: &FilePair, line_edit: &LineEdit) -> Edit {
+    let edit_before = file.before.lines_text(line_edit.before);
+    let edit_before_range = file.before.byte_range(line_edit.before);
 
-    let edit_after = after.lines_text(line_edit.after);
-    let edit_after_range = after.byte_range(line_edit.after);
+    let edit_after = file.after.lines_text(line_edit.after);
+    let edit_after_range = file.after.byte_range(line_edit.after);
 
     let segments = diff_words(
         edit_before,
@@ -33,7 +33,7 @@ pub(crate) fn refine_edit(before: &Text, after: &Text, line_edit: &LineEdit) -> 
     // - diff-match-patch chaff cleanup;
     // - TODO "overlap extraction" from diff-match-patch;
     // - TODO jj's "word-anchored refinement".
-    let cleaned_segments = cleanup_chaff::cleanup_chaff(before, segments);
+    let cleaned_segments = cleanup_chaff::cleanup_chaff(&file.before, segments);
 
     Edit {
         before: line_edit.before,

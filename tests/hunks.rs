@@ -1,14 +1,16 @@
 use std::range::Range;
 
-use diffle::{LineRange, Options, Text, diff_files};
+use diffle::{FilePair, LineRange, Options, diff_files};
 
 #[test]
 fn edits_with_overlapping_context_are_grouped_into_one_hunk() {
-    let before = Text::new("head\nold\nmiddle\nbridge\nspacer\nend\ntail\n");
-    let after = Text::new("head\nnew\nextra\nmiddle\nbridge\nspacer\nlast\ntail\n");
-    let diff = &diff_files(&[(&before, &after)], Options::default()).files[0];
+    let file = FilePair::new(
+        "head\nold\nmiddle\nbridge\nspacer\nend\ntail\n",
+        "head\nnew\nextra\nmiddle\nbridge\nspacer\nlast\ntail\n",
+    );
+    let diff = &diff_files(std::slice::from_ref(&file), Options::default()).files[0];
 
-    let hunks = diff.hunks(&before, &after, 2);
+    let hunks = diff.hunks(&file, 2);
 
     assert_eq!(hunks.len(), 1);
     assert_eq!(hunks[0].before, LineRange::from(0..7));
@@ -18,11 +20,13 @@ fn edits_with_overlapping_context_are_grouped_into_one_hunk() {
 
 #[test]
 fn edits_with_separated_context_produce_two_hunks() {
-    let before = Text::new("head\nold\nmiddle\nbridge\nspacer\nend\ntail\n");
-    let after = Text::new("head\nnew\nextra\nmiddle\nbridge\nspacer\nlast\ntail\n");
-    let diff = &diff_files(&[(&before, &after)], Options::default()).files[0];
+    let file = FilePair::new(
+        "head\nold\nmiddle\nbridge\nspacer\nend\ntail\n",
+        "head\nnew\nextra\nmiddle\nbridge\nspacer\nlast\ntail\n",
+    );
+    let diff = &diff_files(std::slice::from_ref(&file), Options::default()).files[0];
 
-    let hunks = diff.hunks(&before, &after, 1);
+    let hunks = diff.hunks(&file, 1);
 
     assert_eq!(hunks.len(), 2);
     assert_eq!(hunks[0].before, LineRange::from(0..3));

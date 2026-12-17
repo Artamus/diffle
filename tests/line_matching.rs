@@ -1,4 +1,4 @@
-use diffle::{LineDiff, LineEdit, LineRange, Options, Text, Whitespace, match_lines};
+use diffle::{FilePair, LineDiff, LineEdit, LineRange, Options, Whitespace, match_lines};
 
 mod markup;
 
@@ -6,8 +6,7 @@ mod markup;
 fn inserted_lines_have_empty_before_ranges() {
     assert_eq!(
         match_lines(
-            &Text::new("head\ntail\n"),
-            &Text::new("head\nbody\ntail\n"),
+            &FilePair::new("head\ntail\n", "head\nbody\ntail\n"),
             Options::default()
         ),
         LineDiff {
@@ -23,8 +22,7 @@ fn inserted_lines_have_empty_before_ranges() {
 fn deleted_lines_have_empty_after_ranges() {
     assert_eq!(
         match_lines(
-            &Text::new("head\nbody\ntail\n"),
-            &Text::new("head\ntail\n"),
+            &FilePair::new("head\nbody\ntail\n", "head\ntail\n"),
             Options::default()
         ),
         LineDiff {
@@ -108,8 +106,7 @@ mod ignore_layout {
     #[test]
     fn ignores_indentation() {
         let diff = match_lines(
-            &Text::new("    work();\n"),
-            &Text::new("\twork();\n"),
+            &FilePair::new("    work();\n", "\twork();\n"),
             OPTIONS_IGNORE_LAYOUT,
         );
 
@@ -119,8 +116,7 @@ mod ignore_layout {
     #[test]
     fn ignores_trailing_whitespace() {
         let diff = match_lines(
-            &Text::new("work(); \t \n"),
-            &Text::new("work();\n"),
+            &FilePair::new("work(); \t \n", "work();\n"),
             OPTIONS_IGNORE_LAYOUT,
         );
 
@@ -130,8 +126,7 @@ mod ignore_layout {
     #[test]
     fn collapses_internal_ascii_whitespace_runs() {
         let diff = match_lines(
-            &Text::new("let \t value   =\t1;\n"),
-            &Text::new("let value = 1;\n"),
+            &FilePair::new("let \t value   =\t1;\n", "let value = 1;\n"),
             OPTIONS_IGNORE_LAYOUT,
         );
 
@@ -156,8 +151,7 @@ mod ignore_layout {
     #[test]
     fn matches_layout_changes_in_crlf_lines() {
         let diff = match_lines(
-            &Text::new("head\r\n    work();  \r\n"),
-            &Text::new("head\r\n\twork();\r\n"),
+            &FilePair::new("head\r\n    work();  \r\n", "head\r\n\twork();\r\n"),
             OPTIONS_IGNORE_LAYOUT,
         );
 
@@ -177,8 +171,7 @@ mod ignore_layout {
     #[test]
     fn matches_layout_changes_on_an_unterminated_last_line() {
         let diff = match_lines(
-            &Text::new("head\n    work();  "),
-            &Text::new("head\n\twork();"),
+            &FilePair::new("head\n    work();  ", "head\n\twork();"),
             OPTIONS_IGNORE_LAYOUT,
         );
 

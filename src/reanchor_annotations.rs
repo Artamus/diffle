@@ -1,12 +1,11 @@
 use crate::{
     Annotation::{self},
-    LineDiff, LineEdit, LineRange, Text,
+    FilePair, LineDiff, LineEdit, LineRange,
     line_matching::find_matching_line,
 };
 
 pub fn reanchor(
-    before: &Text,
-    after: &Text,
+    file: &FilePair,
     annotations: &[Annotation],
     line_diff: &LineDiff,
 ) -> Vec<Option<Annotation>> {
@@ -31,8 +30,7 @@ pub fn reanchor(
 
         let annotation_after = reanchor_annotation(
             *annotation,
-            before,
-            after,
+            file,
             &line_diff.edits[edit_idx..],
             before_start,
             after_start,
@@ -45,8 +43,7 @@ pub fn reanchor(
 
 pub(super) fn reanchor_annotation(
     annotation: Annotation,
-    before: &Text,
-    after: &Text,
+    file: &FilePair,
     edits: &[LineEdit],
     before_start: u32,
     after_start: u32,
@@ -59,12 +56,12 @@ pub(super) fn reanchor_annotation(
                 // As we've already filtered out the edits that _end_ before the line,
                 // this edit must overlap with it.
                 Some(edit) if edit.before.start <= line => {
-                    find_matching_line(before.line(line), after, edit.after)
+                    find_matching_line(file.before.line(line), &file.after, edit.after)
                 }
                 // Either there are no more edits or they come after our line,
                 // so we just cap to the text itself.
                 _ => {
-                    let after_end = after.line_count();
+                    let after_end = file.after.line_count();
                     let after_line = after_line_of(line, before_start, after_start);
                     (after_line < after_end).then_some(after_line)
                 }
@@ -74,7 +71,7 @@ pub(super) fn reanchor_annotation(
         }
         Annotation::LineRange(line_range) => {
             let annotation_after =
-                reanchor_range(line_range, before, after, edits, before_start, after_start);
+                reanchor_range(line_range, file, edits, before_start, after_start);
             annotation_after.map(Annotation::LineRange)
         }
     }
@@ -83,20 +80,18 @@ pub(super) fn reanchor_annotation(
 /// Reanchors a range by reanchoring the start and end points.
 fn reanchor_range(
     range: LineRange,
-    before: &Text,
-    after: &Text,
+    file: &FilePair,
     edits: &[LineEdit],
     before_start: u32,
     after_start: u32,
 ) -> Option<LineRange> {
     let (matched_before_start, matched_after_start) =
-        find_range_start(range, before, after, edits, before_start, after_start)?;
+        find_range_start(range, file, edits, before_start, after_start)?;
 
     let end_search_range: LineRange = (matched_before_start + 1..range.end).into();
     let matched_after_end = find_range_end(
         end_search_range,
-        before,
-        after,
+        file,
         edits,
         before_start,
         after_start,
@@ -111,8 +106,7 @@ fn reanchor_range(
 
 fn find_range_start(
     range: LineRange,
-    before: &Text,
-    after: &Text,
+    file: &FilePair,
     edits: &[LineEdit],
     before_start: u32,
     after_start: u32,
@@ -134,7 +128,7 @@ fn find_range_start(
         let after_line = match edits.get(start_edit_idx) {
             // If the line falls into an edit, we use the same matching machinery we use for single lines.
             Some(edit) if edit.before.start <= before_line => {
-                find_matching_line(before.line(before_line), after, edit.after)
+                find_matching_line(file.before.line(before_line), &file.after, edit.after)
             }
             // Otherwise it's a context line, which is a shoe-in.
             _ => Some(after_line_of(
@@ -152,8 +146,7 @@ fn find_range_start(
 // simply starting from the end.
 fn find_range_end(
     search_range: LineRange,
-    before: &Text,
-    after: &Text,
+    file: &FilePair,
     edits: &[LineEdit],
     before_start: u32,
     after_start: u32,
@@ -183,8 +176,8 @@ fn find_range_end(
             match edits.get(end_edit_idx) {
                 // If the line falls into an edit, we use the same matching machinery we use for single lines.
                 Some(edit) if edit.before.start <= before_line => find_matching_line(
-                    before.line(before_line),
-                    after,
+                    file.before.line(before_line),
+                    &file.after,
                     (edit.after.start.max(matched_after_start)..edit.after.end).into(),
                 ),
                 // Otherwise it's again a context line.
