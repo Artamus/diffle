@@ -31,6 +31,21 @@ impl<'a> FilePair<'a> {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Options {
+    /// Which whitespace differences are taken into account when comparing lines and words.
+    pub whitespace: Whitespace,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Whitespace {
+    /// Every byte counts.
+    #[default]
+    Exact,
+    /// Ignores indentation, trailing whitespace and the "width" of whitespace runs (ASCII only).
+    IgnoreLayout,
+}
+
 /// Matches the lines of `before` and `after` and returns what changed ([`LineDiff`]).
 pub fn match_lines(file: &FilePair, options: Options) -> LineDiff {
     line_diff::match_lines(file, options)
@@ -68,6 +83,7 @@ pub struct Move {
     pub before: FileLines,
     pub after: FileLines,
 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FileLines {
     /// Which file the range belongs to (as passed into move detection).
@@ -80,6 +96,7 @@ pub struct FileLines {
 pub fn refine(file: &FilePair, line_diff: &LineDiff) -> FileDiff {
     word_diff::refine(file, line_diff)
 }
+
 /// Similar to [`refine`], but moved lines become [`EditKind::MovedOut`] or
 /// [`EditKind::MovedIn`] blocks in the output and only the rest is refined.
 /// `moves` must be the full table from move detection, in order to be able to
@@ -99,21 +116,6 @@ pub struct FileDiff {
     pub before_line_count: u32,
     pub after_line_count: u32,
     pub edits: Vec<Edit>,
-}
-
-pub enum Block<'a> {
-    Unchanged { before: LineRange, after: LineRange },
-    Changed(&'a Edit),
-}
-
-impl FileDiff {
-    pub fn blocks(&self) -> impl Iterator<Item = Block<'_>> {
-        blocks::blocks(self)
-    }
-
-    pub fn hunks(&self, file: &FilePair, context: u32) -> Vec<Hunk> {
-        hunks::hunks(self, file, context)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -138,38 +140,15 @@ pub enum Segment {
     Changed { before: ByteRange, after: ByteRange },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Hunk {
-    /// Lines including context.
-    pub before: LineRange,
-    pub after: LineRange,
-    /// Indices into FileDiff::edits.
-    pub edits: Range<usize>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub struct Options {
-    /// Which whitespace differences are taken into account when comparing lines and words.
-    pub whitespace: Whitespace,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Whitespace {
-    /// Every byte counts.
-    #[default]
-    Exact,
-    /// Ignores indentation, trailing whitespace and the "width" of whitespace runs (ASCII only).
-    IgnoreLayout,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Annotation {
     Line(u32),
     LineRange(LineRange),
 }
+
 /// Compute the destination lines in the after text for every annotation in the before text.
 /// Annotations must be sorted in nondecreasing order and output will be in input order.
-/// Experimental and will change to include moves and line ranges.
+/// Output ranges might be smaller than input ranges. None if no match can be found.
 pub fn reanchor_annotations(
     file: &FilePair,
     annotations: &[Annotation],
@@ -178,11 +157,6 @@ pub fn reanchor_annotations(
     reanchor_annotations::reanchor(file, annotations, line_diff)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct FileAnnotation {
-    pub file_idx: usize,
-    pub annotation: Annotation,
-}
 pub fn reanchor_annotations_with_moves(
     file: &FilePair,
     annotations: &[Annotation],
@@ -193,6 +167,38 @@ pub fn reanchor_annotations_with_moves(
     reanchor_annotations_moves::reanchor(file, annotations, line_diff, moves, file_idx)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FileAnnotation {
+    pub file_idx: usize,
+    pub annotation: Annotation,
+}
+
+impl FileDiff {
+    pub fn blocks(&self) -> impl Iterator<Item = Block<'_>> {
+        blocks::blocks(self)
+    }
+
+    pub fn hunks(&self, file: &FilePair, context: u32) -> Vec<Hunk> {
+        hunks::hunks(self, file, context)
+    }
+}
+
+pub enum Block<'a> {
+    Unchanged { before: LineRange, after: LineRange },
+    Changed(&'a Edit),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hunk {
+    /// Lines including context.
+    pub before: LineRange,
+    pub after: LineRange,
+    /// Indices into FileDiff::edits.
+    pub edits: Range<usize>,
+}
+
+/// Convenience API for running line matching, move detection, and refinement
+/// in one go.
 pub fn diff_files(files: &[FilePair], options: Options) -> Diff {
     let line_diffs: Vec<LineDiff> = files
         .iter()
