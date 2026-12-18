@@ -1,4 +1,5 @@
 use diffle::Text;
+use proptest::prelude::*;
 
 #[test]
 fn crlf_lines_count_once_each() {
@@ -34,4 +35,17 @@ fn lines_keep_their_terminators() {
 
     assert_eq!(text.line(0), "head\r\n");
     assert_eq!(text.line(1), "work();");
+}
+
+proptest! {
+    // Compare with the stdlib as an independent reference for lines.
+    #[test]
+    fn lines_match_split_inclusive(input in "(?s).*") {
+        let text = Text::new(&input);
+        let expected: Vec<&str> = input.split_inclusive('\n').collect();
+
+        let actual: Vec<&str> = (0..text.line_count()).map(|i| text.line(i)).collect();
+
+        prop_assert_eq!(actual, expected);
+    }
 }
