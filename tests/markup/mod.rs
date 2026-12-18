@@ -17,11 +17,21 @@ pub fn assert_line_diff(before: &str, after: &str, expected: &str, options: Opti
 
 #[track_caller]
 pub fn assert_moves(before: &str, after: &str, expected: &str, options: Options) {
-    assert_moves_across(&[(before, after)], expected, options);
+    assert_moves_across_excluding(&[(before, after)], &[], expected, options);
 }
 
 #[track_caller]
 pub fn assert_moves_across(files: &[(&str, &str)], expected: &str, options: Options) {
+    assert_moves_across_excluding(files, &[], expected, options);
+}
+
+#[track_caller]
+pub fn assert_moves_across_excluding(
+    files: &[(&str, &str)],
+    excluded: &[usize],
+    expected: &str,
+    options: Options,
+) {
     let files: Vec<FilePair> = files
         .iter()
         .map(|(before, after)| FilePair::new(before, after))
@@ -30,7 +40,7 @@ pub fn assert_moves_across(files: &[(&str, &str)], expected: &str, options: Opti
         .iter()
         .map(|file| diffle::match_lines(file, options))
         .collect();
-    let moves = diffle::detect_moves(&files, &line_diffs, options);
+    let moves = diffle::detect_moves(&files, &line_diffs, excluded, options);
     assert_moves_pair(&files, &moves, options.whitespace);
 
     let rendered = line_diff::render_files(&files, &line_diffs, &moves);

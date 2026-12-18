@@ -1,9 +1,9 @@
 mod markup;
 
-use diffle::Options;
+use diffle::{FilePair, Options, detect_moves, match_lines};
 use indoc::indoc;
 
-use crate::markup::assert_moves_across;
+use crate::markup::{assert_moves_across, assert_moves_across_excluding};
 
 #[test]
 fn block_moved_to_another_file_is_a_move() {
@@ -50,6 +50,142 @@ fn block_moved_to_another_file_is_a_move() {
         expected,
         Options::default(),
     );
+}
+
+#[test]
+fn excluded_file_cannot_be_a_move_source() {
+    let a_before = indoc! {"
+        source head
+        moved one
+        moved two
+        moved three
+        source tail
+    "};
+    let a_after = indoc! {"
+        source head
+        source tail
+    "};
+    let b_before = indoc! {"
+        destination head
+        destination tail
+    "};
+    let b_after = indoc! {"
+        destination head
+        moved one
+        moved two
+        moved three
+        destination tail
+    "};
+
+    let expected = indoc! {"
+        === 0
+        source head
+        [-moved one
+        moved two
+        moved three
+        -]source tail
+        === 1
+        destination head
+        {+moved one
+        moved two
+        moved three
+        +}destination tail
+    "};
+
+    assert_moves_across_excluding(
+        &[(a_before, a_after), (b_before, b_after)],
+        &[0],
+        expected,
+        Options::default(),
+    );
+}
+
+#[test]
+fn excluded_file_cannot_be_a_move_destination() {
+    let a_before = indoc! {"
+        source head
+        moved one
+        moved two
+        moved three
+        source tail
+    "};
+    let a_after = indoc! {"
+        source head
+        source tail
+    "};
+    let b_before = indoc! {"
+        destination head
+        destination tail
+    "};
+    let b_after = indoc! {"
+        destination head
+        moved one
+        moved two
+        moved three
+        destination tail
+    "};
+
+    let expected = indoc! {"
+        === 0
+        source head
+        [-moved one
+        moved two
+        moved three
+        -]source tail
+        === 1
+        destination head
+        {+moved one
+        moved two
+        moved three
+        +}destination tail
+    "};
+
+    assert_moves_across_excluding(
+        &[(a_before, a_after), (b_before, b_after)],
+        &[1],
+        expected,
+        Options::default(),
+    );
+}
+
+#[test]
+fn excluding_files_preserves_original_file_indices() {
+    let a_before = indoc! {"
+        source head
+        moved one
+        moved two
+        moved three
+        source tail
+    "};
+    let a_after = indoc! {"
+        source head
+        source tail
+    "};
+    let b_before = indoc! {"
+        destination head
+        destination tail
+    "};
+    let b_after = indoc! {"
+        destination head
+        moved one
+        moved two
+        moved three
+        destination tail
+    "};
+    let files = [
+        FilePair::new(a_before, a_after),
+        FilePair::new(b_before, b_after),
+        FilePair::new(b_before, b_after),
+    ];
+
+    let line_diffs = files
+        .each_ref()
+        .map(|file| match_lines(file, Options::default()));
+    let moves = detect_moves(&files, &line_diffs, &[1], Options::default());
+
+    assert_eq!(moves.len(), 1);
+    assert_eq!(moves[0].before.file_idx, 0);
+    assert_eq!(moves[0].after.file_idx, 2);
 }
 
 #[test]

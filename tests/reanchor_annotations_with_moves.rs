@@ -45,6 +45,7 @@ mod line {
         let moves = detect_moves(
             std::slice::from_ref(&file),
             slice::from_ref(&line_diff),
+            &[],
             Options::default(),
         );
         let after_annotations =
@@ -100,7 +101,7 @@ mod line {
             match_lines(&files[0], Options::default()),
             match_lines(&files[1], Options::default()),
         ];
-        let moves = detect_moves(&files, &line_diffs, Options::default());
+        let moves = detect_moves(&files, &line_diffs, &[], Options::default());
         let after_annotations =
             reanchor_annotations_with_moves(&files[0], &annotations, &line_diffs[0], &moves, 0);
 
@@ -155,6 +156,7 @@ mod line_range {
         let moves = detect_moves(
             std::slice::from_ref(&file),
             slice::from_ref(&line_diff),
+            &[],
             Options::default(),
         );
         let after_annotations =
@@ -205,6 +207,7 @@ mod line_range {
         let moves = detect_moves(
             std::slice::from_ref(&file),
             slice::from_ref(&line_diff),
+            &[],
             Options::default(),
         );
         let after_annotations =
@@ -256,6 +259,7 @@ mod line_range {
         let moves = detect_moves(
             std::slice::from_ref(&file),
             slice::from_ref(&line_diff),
+            &[],
             Options::default(),
         );
         let after_annotations =
@@ -372,6 +376,7 @@ mod mixed {
         let moves = detect_moves(
             std::slice::from_ref(&file),
             slice::from_ref(&line_diff),
+            &[],
             Options::default(),
         );
         let after_annotations =

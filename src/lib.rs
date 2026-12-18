@@ -68,12 +68,18 @@ pub struct LineEdit {
     pub after: LineRange,
 }
 
-/// A move is a substantial span of lines removed from one edit and added to
-/// another, computed between the files passed as arguments.
-/// The line_diffs must correspond to the files at the same index,
-/// panics if the lengths differ.
-pub fn detect_moves(files: &[FilePair], line_diffs: &[LineDiff], options: Options) -> Vec<Move> {
-    move_detection::detect_moves(files, line_diffs, options)
+/// A move is a substantial span of lines removed from one edit and added to another,
+/// computed between the files passed as arguments.
+/// `line_diffs` must correspond to the files at the same index, panics if lengths differ.
+/// Files whose indices appear in `excluded` cannot be move sources or destinations.
+/// Duplicate and out-of-bounds indices are ignored.
+pub fn detect_moves(
+    files: &[FilePair],
+    line_diffs: &[LineDiff],
+    excluded: &[usize],
+    options: Options,
+) -> Vec<Move> {
+    move_detection::detect_moves(files, line_diffs, excluded, options)
 }
 
 /// A move is a range of lines that moved from one edit to another.
@@ -205,7 +211,7 @@ pub fn diff_files(files: &[FilePair], options: Options) -> Diff {
         .map(|file| match_lines(file, options))
         .collect();
 
-    let moves = detect_moves(files, &line_diffs, options);
+    let moves = detect_moves(files, &line_diffs, &[], options);
 
     let file_diffs: Vec<FileDiff> = zip(files, line_diffs)
         .enumerate()

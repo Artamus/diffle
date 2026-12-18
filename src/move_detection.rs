@@ -10,7 +10,12 @@ use crate::{
     line_diff::trim_line,
 };
 
-pub fn detect_moves(files: &[FilePair], line_diffs: &[LineDiff], options: Options) -> Vec<Move> {
+pub fn detect_moves(
+    files: &[FilePair],
+    line_diffs: &[LineDiff],
+    excluded: &[usize],
+    options: Options,
+) -> Vec<Move> {
     assert_eq!(
         files.len(),
         line_diffs.len(),
@@ -23,11 +28,11 @@ pub fn detect_moves(files: &[FilePair], line_diffs: &[LineDiff], options: Option
         whitespace: options.whitespace,
     };
 
-    let after_inverse_index = build_inverse_index(files, line_diffs, options.whitespace);
+    let after_inverse_index = build_inverse_index(files, line_diffs, excluded, options.whitespace);
 
     let mut moves = Vec::new();
 
-    for source_line in all_changed_lines(line_diffs, Side::Before) {
+    for source_line in all_changed_lines(line_diffs, excluded, Side::Before) {
         let source_text = &files[source_line.file].before;
         let source_content = source_text.line(source_line.line);
         let normalized_content = normalize_line(source_content, options.whitespace);
@@ -59,18 +64,44 @@ impl ChangedLine {
     }
 }
 
+fn build_inverse_index<'a>(
+    files: &'a [FilePair],
+    line_diffs: &[LineDiff],
+    excluded: &[usize],
+    whitespace: Whitespace,
+) -> HashMap<Cow<'a, str>, Vec<ChangedLine>> {
+    let mut inverse_index: HashMap<Cow<'a, str>, Vec<ChangedLine>> = HashMap::new();
+
+    for after_line in all_changed_lines(line_diffs, excluded, Side::After) {
+        let after = &files[after_line.file].after;
+        let line_content = after.line(after_line.line);
+
+        let normalized_content = normalize_line(line_content, whitespace);
+
+        inverse_index
+            .entry(normalized_content)
+            .or_default()
+            .push(after_line);
+    }
+
+    inverse_index
+}
+
 #[derive(Clone, Copy)]
 enum Side {
     Before,
     After,
 }
+
 fn all_changed_lines(
     line_diffs: &[LineDiff],
+    excluded: &[usize],
     side: Side,
-) -> impl Iterator<Item = ChangedLine> + '_ {
+) -> impl Iterator<Item = ChangedLine> {
     line_diffs
         .iter()
         .enumerate()
+        .filter(move |(file_idx, _)| !excluded.contains(file_idx))
         .flat_map(move |(file_idx, line_diff)| {
             line_diff
                 .edits
@@ -89,28 +120,6 @@ fn all_changed_lines(
                     })
                 })
         })
-}
-
-fn build_inverse_index<'a>(
-    files: &'a [FilePair],
-    line_diffs: &[LineDiff],
-    whitespace: Whitespace,
-) -> HashMap<Cow<'a, str>, Vec<ChangedLine>> {
-    let mut inverse_index: HashMap<Cow<'a, str>, Vec<ChangedLine>> = HashMap::new();
-
-    for after_line in all_changed_lines(line_diffs, Side::After) {
-        let after = &files[after_line.file].after;
-        let line_content = after.line(after_line.line);
-
-        let normalized_content = normalize_line(line_content, whitespace);
-
-        inverse_index
-            .entry(normalized_content)
-            .or_default()
-            .push(after_line);
-    }
-
-    inverse_index
 }
 
 fn normalize_line<'a>(line: &'a str, whitespace: Whitespace) -> Cow<'a, str> {

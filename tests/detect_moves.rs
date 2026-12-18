@@ -77,7 +77,7 @@ fn moved_block_is_reported_once() {
     let file = FilePair::new(before, after);
 
     let line_diff = match_lines(&file, Options::default());
-    let moves = detect_moves(&[(file)], &[line_diff], Options::default());
+    let moves = detect_moves(&[(file)], &[line_diff], &[], Options::default());
     assert_eq!(
         moves,
         vec![Move {
@@ -321,6 +321,7 @@ fn lines_reordered_within_one_edit_are_not_a_move() {
     let moves = diffle::detect_moves(
         &[(FilePair::new(before, after))],
         &[line_diff],
+        &[],
         Options::default(),
     );
     assert_eq!(moves, vec![]);
