@@ -1,10 +1,17 @@
-mod render;
-
-use std::{fs, io};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 use diffle::{FilePair, Options, Whitespace};
+use itertools::EitherOrBoth;
 
-fn main() {
+use crate::pair::pair;
+
+mod pair;
+mod render;
+
+fn main() -> io::Result<()> {
     let mut whitespace = Whitespace::Exact;
     let mut style = Style::Color;
     let mut max_inline_alternations = 3;
@@ -25,25 +32,31 @@ fn main() {
     let [before_path, after_path] = paths.as_slice() else {
         usage()
     };
+    let before_path = Path::new(before_path);
+    let after_path = Path::new(after_path);
 
-    let before = read_file(before_path);
-    let after = read_file(after_path);
+    let files = pair(before_path, after_path)?;
 
-    let file = FilePair::new(&before, &after);
     let options = Options { whitespace };
-    let line_diff = diffle::match_lines(&file, options);
-    let file_diff = diffle::refine(&file, &line_diff);
 
-    let file_header = format_file_header(
-        before_path,
-        after_path,
-        before.is_empty(),
-        after.is_empty(),
-        style,
-    );
-    let rendered = render::render(&file, &file_diff, style, max_inline_alternations);
-    println!("{}", file_header);
-    print!("{}", rendered);
+    for pair in files {
+        let (before, after) = match read_pair(before_path, after_path, &pair) {
+            Ok(pair) => pair,
+            Err(err) if err.kind() == io::ErrorKind::InvalidData => continue,
+            Err(err) => return Err(err),
+        };
+
+        let file = FilePair::new(&before, &after);
+        let line_diff = diffle::match_lines(&file, options);
+        let file_diff = diffle::refine(&file, &line_diff);
+
+        let file_header = format_file_header(&pair, style);
+        let rendered = render::render(&file, &file_diff, style, max_inline_alternations);
+        println!("{}", file_header);
+        print!("{}", rendered);
+    }
+
+    Ok(())
 }
 
 fn usage() -> ! {
@@ -71,56 +84,37 @@ pub enum Style {
     Markup,
 }
 
-fn read_file(path: &str) -> String {
-    match fs::read_to_string(path) {
-        Ok(content) => content,
-        Err(err) => match err.kind() {
-            io::ErrorKind::InvalidData => {
-                eprintln!("binary file, skipped");
-                std::process::exit(0);
-            }
-            io::ErrorKind::NotFound => "".to_owned(),
-            _ => {
-                eprintln!("{}", err);
-                std::process::exit(1);
-            }
-        },
+fn read_pair(
+    before_root: &Path,
+    after_root: &Path,
+    pair: &EitherOrBoth<PathBuf>,
+) -> io::Result<(String, String)> {
+    match pair {
+        EitherOrBoth::Both(left, right) => Ok((
+            fs::read_to_string(before_root.join(left))?,
+            fs::read_to_string(after_root.join(right))?,
+        )),
+        EitherOrBoth::Left(left) => {
+            Ok((fs::read_to_string(before_root.join(left))?, String::new()))
+        }
+        EitherOrBoth::Right(right) => {
+            Ok((String::new(), fs::read_to_string(after_root.join(right))?))
+        }
     }
 }
 
-fn format_file_header(
-    before_path: &str,
-    after_path: &str,
-    before_empty: bool,
-    after_empty: bool,
-    style: Style,
-) -> String {
-    let (before, after) = if let Some(before) = before_path.strip_prefix("left/")
-        && let Some(after) = after_path.strip_prefix("right/")
-    {
-        (before, after)
-    } else {
-        (before_path, after_path)
-    };
-
-    let path = if before == after {
-        before
-    } else if before_empty {
-        after
-    } else if after_empty {
-        before
-    } else {
-        &format!("{after} ({before} => {after})")
-    };
-
-    let change = match (before_empty, after_empty) {
-        (true, true) | (false, false) => "Modified",
-        (true, false) => "Added",
-        (false, true) => "Removed",
+fn format_file_header(pair: &EitherOrBoth<PathBuf>, style: Style) -> String {
+    let (change, path) = match pair {
+        EitherOrBoth::Both(path, _) => ("Modified", path),
+        EitherOrBoth::Left(path) => ("Removed", path),
+        EitherOrBoth::Right(path) => ("Added", path),
     };
 
     match style {
-        Style::Color => format!("\x1b[38;5;3m{change} regular file {path}:\x1b[39m"),
-        Style::Markup => format!("{change} regular file {path}"),
+        Style::Color => format!(
+            "\x1b[38;5;3m{change} regular file {}:\x1b[39m",
+            path.display()
+        ),
+        Style::Markup => format!("{change} regular file {}", path.display()),
     }
 }
