@@ -1,4 +1,5 @@
 use diffle::{FilePair, LineDiff, LineEdit, LineRange, Options, Whitespace, match_lines};
+use proptest::{prelude::*, test_runner::TestCaseResult};
 
 mod markup;
 
@@ -72,6 +73,17 @@ mod exact {
         );
 
         assert_line_diff(before, after, expected, OPTIONS_EXACT);
+    }
+
+    proptest! {
+        #[test]
+        fn applying_edits_reconstructs_after(before in "[a-c \n]{0,200}", after in "[a-c \n]{0,200}") {
+            let file = FilePair::new(&before, &after);
+            let line_diff = match_lines(&file, OPTIONS_EXACT);
+            let reconstructed_after = reconstruct_after(&file, &line_diff);
+
+            prop_assert_eq!(reconstructed_after, after);
+        }
     }
 }
 
@@ -208,6 +220,21 @@ mod ignore_layout {
 
         assert_line_diff(before, after, expected, OPTIONS_IGNORE_LAYOUT);
     }
+
+    proptest! {
+        #[test]
+        fn reindenting_lines_produces_no_edits(
+            before in "[a-zA-Z0-9 \t\n]{0,200}",
+            indent in 1usize..16,
+        ) {
+            let indent_prefix = " ".repeat(indent);
+            let after: String = before.split_inclusive('\n').map(|line| format!("{indent_prefix}{line}")).collect();
+            let file = FilePair::new(&before, &after);
+            let line_diff = match_lines(&file, OPTIONS_IGNORE_LAYOUT);
+
+            prop_assert!(line_diff.edits.is_empty(), "{:?}", line_diff.edits);
+        }
+    }
 }
 
 mod weak_anchors {
@@ -226,4 +253,52 @@ mod weak_anchors {
             Options::default(),
         )
     }
+}
+
+proptest! {
+    #[test]
+    fn unchanged_regions_have_equal_line_counts(before in "[a-c \n]{0,200}", after in "[a-c \n]{0,200}") {
+        let file = FilePair::new(&before, &after);
+        for whitespace in [Whitespace::Exact, Whitespace::IgnoreLayout] {
+            let line_diff = match_lines(&file, Options { whitespace });
+            check_unchanged_regions(&file, &line_diff)?;
+        }
+    }
+}
+
+fn check_unchanged_regions(file: &FilePair, diff: &LineDiff) -> TestCaseResult {
+    let mut before_cursor = 0;
+    let mut after_cursor = 0;
+    for edit in &diff.edits {
+        prop_assert_eq!(
+            edit.before.start - before_cursor,
+            edit.after.start - after_cursor
+        );
+
+        before_cursor = edit.before.end;
+        after_cursor = edit.after.end;
+    }
+    prop_assert_eq!(
+        file.before.line_count() - before_cursor,
+        file.after.line_count() - after_cursor,
+    );
+
+    Ok(())
+}
+
+fn reconstruct_after(file: &FilePair, diff: &LineDiff) -> String {
+    let mut cursor = 0;
+    let mut assembled_after = String::new();
+    for edit in &diff.edits {
+        assembled_after.push_str(file.before.lines_text((cursor..edit.before.start).into()));
+        assembled_after.push_str(file.after.lines_text(edit.after));
+
+        cursor = edit.before.end;
+    }
+    assembled_after.push_str(
+        file.before
+            .lines_text((cursor..file.before.line_count()).into()),
+    );
+
+    assembled_after
 }
