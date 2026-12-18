@@ -1,7 +1,10 @@
+use std::{iter::zip, mem::discriminant};
+
 use diffle::{
     ByteRange, Edit, EditKind, FileDiff, FilePair, LineDiff, LineEdit, LineRange, Options, Segment,
-    Whitespace, refine,
+    Whitespace, match_lines, refine,
 };
+use proptest::{prelude::*, test_runner::TestCaseResult};
 
 use crate::markup::assert_diff;
 
@@ -191,4 +194,111 @@ mod chaff_cleanup {
             Options::default(),
         );
     }
+}
+
+proptest! {
+    #[test]
+    fn segments_cover_each_edit_without_gaps_or_overlaps(before in "(?s).*", after in "(?s).*") {
+        let file = FilePair::new(&before, &after);
+        let line_diff = match_lines(&file, Options::default());
+        let file_diff = refine(&file, &line_diff);
+
+        for edit in file_diff.edits {
+            check_segment_partition(&file, &edit)?;
+        }
+    }
+
+    #[test]
+    fn unchanged_segments_have_identical_content(before in "[a-c0-2_ ,().\n]{0,200}", after in "[a-c0-2_ ,().\n]{0,200}") {
+        let file = FilePair::new(&before, &after);
+        let line_diff = match_lines(&file, Options::default());
+        let file_diff = refine(&file, &line_diff);
+
+        for edit in file_diff.edits {
+            check_unchanged_segments(&file, &edit)?;
+        }
+    }
+
+    #[test]
+    fn refinement_preserves_line_edits(before in "[a-c \n]{0,200}", after in "[a-c \n]{0,200}") {
+        let file = FilePair::new(&before, &after);
+        let line_diff = match_lines(&file, Options::default());
+        let file_diff = refine(&file, &line_diff);
+
+        prop_assert_eq!(line_diff.edits.len(), file_diff.edits.len());
+
+        for (line_edit, file_edit) in zip(line_diff.edits, file_diff.edits) {
+            prop_assert_eq!(line_edit.before, file_edit.before);
+            prop_assert_eq!(line_edit.after, file_edit.after);
+        }
+    }
+
+    #[test]
+    fn adjacent_segments_have_different_kinds(before in "[a-c0-2_ ,().\n]{0,200}", after in "[a-c0-2_ ,().\n]{0,200}") {
+        let file = FilePair::new(&before, &after);
+        let line_diff = match_lines(&file, Options::default());
+        let file_diff = refine(&file, &line_diff);
+
+        for edit in file_diff.edits {
+            for pair in refined_segments(&edit).windows(2) {
+                prop_assert_ne!(discriminant(&pair[0]), discriminant(&pair[1]));
+            }
+        }
+    }
+}
+
+fn check_segment_partition(file: &FilePair, edit: &Edit) -> TestCaseResult {
+    let before_range = file.before.byte_range(edit.before);
+    let after_range = file.after.byte_range(edit.after);
+
+    let segments = refined_segments(edit);
+
+    let mut covered_before = ByteRange::from(before_range.start..before_range.start);
+    let mut covered_after = ByteRange::from(after_range.start..after_range.start);
+
+    for segment in segments {
+        let (before_bytes, after_bytes) = match segment {
+            Segment::Unchanged { before, after } | Segment::Changed { before, after } => {
+                (before, after)
+            }
+        };
+
+        // Ensure the ranges are valid. `content` panics with invalid ranges.
+        let _ = &file.before.content()[*before_bytes];
+        let _ = &file.after.content()[*after_bytes];
+
+        prop_assert_eq!(covered_before.end, before_bytes.start);
+        prop_assert_eq!(covered_after.end, after_bytes.start);
+
+        covered_before.end = before_bytes.end;
+        covered_after.end = after_bytes.end;
+    }
+    prop_assert_eq!(covered_before, before_range);
+    prop_assert_eq!(covered_after, after_range);
+
+    Ok(())
+}
+
+fn check_unchanged_segments(file: &FilePair, edit: &Edit) -> TestCaseResult {
+    let segments = refined_segments(edit);
+
+    for segment in segments {
+        if let Segment::Unchanged { before, after } = segment {
+            // Unchanged segments must refer to identical text regardless of their byte offsets.
+            prop_assert_eq!(
+                &file.before.content()[*before],
+                &file.after.content()[*after]
+            );
+        }
+    }
+
+    Ok(())
+}
+
+fn refined_segments(edit: &Edit) -> &[Segment] {
+    let EditKind::Refined { segments } = &edit.kind else {
+        unreachable!("refine should only produce refined edits")
+    };
+
+    segments
 }
