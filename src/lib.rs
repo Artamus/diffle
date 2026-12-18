@@ -1,17 +1,17 @@
 use std::{iter::zip, range::Range};
 
+mod anchor_matching;
 mod blocks;
-mod cleanup_chaff;
-mod detect_moves;
+mod chaff_cleanup;
 mod hunks;
 mod line_diff;
-mod line_matching;
+mod move_detection;
 mod range;
-mod reanchor_annotations;
-mod reanchor_annotations_moves;
+mod reanchoring;
+mod reanchoring_with_moves;
 mod text;
 mod word_diff;
-mod word_diff_moves;
+mod word_diff_with_moves;
 mod words;
 
 pub use range::{ByteRange, LineRange};
@@ -73,7 +73,7 @@ pub struct LineEdit {
 /// The line_diffs must correspond to the files at the same index,
 /// panics if the lengths differ.
 pub fn detect_moves(files: &[FilePair], line_diffs: &[LineDiff], options: Options) -> Vec<Move> {
-    detect_moves::detect_moves(files, line_diffs, options)
+    move_detection::detect_moves(files, line_diffs, options)
 }
 
 /// A move is a range of lines that moved from one edit to another.
@@ -108,7 +108,7 @@ pub fn refine_with_moves(
     moves: &[Move],
     file_idx: usize,
 ) -> FileDiff {
-    word_diff_moves::refine(file, line_diff, moves, file_idx)
+    word_diff_with_moves::refine(file, line_diff, moves, file_idx)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -154,7 +154,7 @@ pub fn reanchor_annotations(
     annotations: &[Annotation],
     line_diff: &LineDiff,
 ) -> Vec<Option<Annotation>> {
-    reanchor_annotations::reanchor(file, annotations, line_diff)
+    reanchoring::reanchor(file, annotations, line_diff)
 }
 
 pub fn reanchor_annotations_with_moves(
@@ -164,7 +164,7 @@ pub fn reanchor_annotations_with_moves(
     moves: &[Move],
     file_idx: usize,
 ) -> Vec<Option<FileAnnotation>> {
-    reanchor_annotations_moves::reanchor(file, annotations, line_diff, moves, file_idx)
+    reanchoring_with_moves::reanchor(file, annotations, line_diff, moves, file_idx)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -21,6 +21,8 @@ fn inserted_lines_have_an_empty_before_range_at_the_insertion_point() {
     assert_eq!(
         diff,
         FileDiff {
+            before_line_count: 2,
+            after_line_count: 3,
             edits: vec![Edit {
                 before: LineRange::from(1..1),
                 after: LineRange::from(1..2),
@@ -49,6 +51,8 @@ fn deleted_lines_have_an_empty_after_range_at_the_deletion_point() {
     assert_eq!(
         diff,
         FileDiff {
+            before_line_count: 3,
+            after_line_count: 2,
             edits: vec![Edit {
                 before: LineRange::from(1..2),
                 after: LineRange::from(1..1),

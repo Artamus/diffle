@@ -20,6 +20,8 @@ fn keeps_line_ranges_and_segment_offsets_in_the_original_text() {
         ),
         Diff {
             files: vec![FileDiff {
+                before_line_count: 3,
+                after_line_count: 3,
                 edits: vec![Edit {
                     before: LineRange::from(2..3),
                     after: LineRange::from(2..3),

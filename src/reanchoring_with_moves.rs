@@ -2,7 +2,7 @@ use std::cmp::min;
 
 use crate::{
     Annotation, FileAnnotation, FilePair, LineDiff, LineRange, Move,
-    reanchor_annotations::{after_line_of, after_range_of, reanchor_annotation},
+    reanchoring::{after_line_of, after_range_of, reanchor_annotation},
 };
 
 pub fn reanchor(
