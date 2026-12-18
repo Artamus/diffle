@@ -1,6 +1,6 @@
 use diffle::{
     ByteRange, Edit, EditKind, FileDiff, FilePair, LineDiff, LineEdit, LineRange, Options, Segment,
-    refine,
+    Whitespace, refine,
 };
 
 use crate::markup::assert_diff;
@@ -104,6 +104,18 @@ fn word_changes_use_byte_offsets_in_the_original_inputs() {
         "// café\nsend(new)\n",
         "// café\nsend([-old-]{+new+})\n",
         Options::default(),
+    );
+}
+
+#[test]
+fn ignoring_layout_preserves_original_byte_offsets() {
+    assert_diff(
+        "// café\n    keep();  \n    send(old);\n",
+        "// café\n\tkeep();\n    send(new);\n",
+        "// café\n    keep();  \n    send([-old-]{+new+});\n",
+        Options {
+            whitespace: Whitespace::IgnoreLayout,
+        },
     );
 }
 

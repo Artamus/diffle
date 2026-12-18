@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use diffle::{FilePair, LineDiff, Move, Options, Whitespace};
+use diffle::{FileDiff, FilePair, LineDiff, Move, Options, Whitespace};
 
 mod file_diff;
 mod line_diff;
@@ -59,9 +59,21 @@ pub fn assert_diff_across(files: &[(&str, &str)], expected: &str, options: Optio
         .iter()
         .map(|(before, after)| FilePair::new(before, after))
         .collect();
-    let diff = diffle::diff_files(&files, options);
+    let line_diffs: Vec<LineDiff> = files
+        .iter()
+        .map(|file| diffle::match_lines(file, options))
+        .collect();
+    let moves = diffle::detect_moves(&files, &line_diffs, &[], options);
+    let file_diffs: Vec<FileDiff> = files
+        .iter()
+        .zip(line_diffs)
+        .enumerate()
+        .map(|(file_idx, (file, line_diff))| {
+            diffle::refine_with_moves(file, &line_diff, &moves, file_idx)
+        })
+        .collect();
 
-    let rendered = file_diff::render_files(&files, &diff.files);
+    let rendered = file_diff::render_files(&files, &file_diffs);
 
     assert_eq!(rendered, expected)
 }

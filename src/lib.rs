@@ -1,4 +1,4 @@
-use std::{iter::zip, range::Range};
+use std::range::Range;
 
 mod anchor_matching;
 mod blocks;
@@ -201,31 +201,4 @@ pub struct Hunk {
     pub after: LineRange,
     /// Indices into FileDiff::edits.
     pub edits: Range<usize>,
-}
-
-/// Convenience API for running line matching, move detection, and refinement
-/// in one go.
-pub fn diff_files(files: &[FilePair], options: Options) -> Diff {
-    let line_diffs: Vec<LineDiff> = files
-        .iter()
-        .map(|file| match_lines(file, options))
-        .collect();
-
-    let moves = detect_moves(files, &line_diffs, &[], options);
-
-    let file_diffs: Vec<FileDiff> = zip(files, line_diffs)
-        .enumerate()
-        .map(|(file_idx, (file, line_diff))| refine_with_moves(file, &line_diff, &moves, file_idx))
-        .collect();
-
-    Diff {
-        files: file_diffs,
-        moves,
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Diff {
-    pub files: Vec<FileDiff>,
-    pub moves: Vec<Move>,
 }

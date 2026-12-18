@@ -30,7 +30,9 @@ fn main() {
     let after = read_file(after_path);
 
     let file = FilePair::new(&before, &after);
-    let diff = &diffle::diff_files(std::slice::from_ref(&file), Options { whitespace }).files[0];
+    let options = Options { whitespace };
+    let line_diff = diffle::match_lines(&file, options);
+    let file_diff = diffle::refine(&file, &line_diff);
 
     let file_header = format_file_header(
         before_path,
@@ -39,7 +41,7 @@ fn main() {
         after.is_empty(),
         style,
     );
-    let rendered = render::render(&file, diff, style, max_inline_alternations);
+    let rendered = render::render(&file, &file_diff, style, max_inline_alternations);
     println!("{}", file_header);
     print!("{}", rendered);
 }
